@@ -1,0 +1,5 @@
+yobby.db
+uploads/
+node_modules/
+.env
+public-img/

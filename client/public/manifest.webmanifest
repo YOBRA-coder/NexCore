@@ -1,0 +1,1 @@
+{"name": "Yobby", "short_name": "Yobby", "start_url": "/portal", "display": "standalone", "background_color": "#0b1020", "theme_color": "#0b1020", "icons": [{"src": "/yobby.png", "sizes": "any", "type": "image/png"}]}

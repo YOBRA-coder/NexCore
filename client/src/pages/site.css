@@ -1,0 +1,81 @@
+.ys { max-width:1140px; margin:0 auto; padding:110px 20px 40px; color:var(--t) }
+.ys h1 { font:700 clamp(36px,6vw,64px)/1.05 var(--fd); letter-spacing:-.02em; margin-bottom:18px }
+.ys h2 { font:600 clamp(24px,3vw,34px)/1.2 var(--fd); margin:64px 0 20px }
+.ys h3 { font:600 19px var(--fd); margin-bottom:8px } .ys p, .ys li { color:var(--t2); line-height:1.65 }
+.ys a.btn, .ys button:not(.product-card button) { display:inline-block; font:600 15px var(--fb); padding:12px 20px; border-radius:8px; border:1px solid var(--v); background:var(--v); color:#fff; text-decoration:none; cursor:pointer; margin:14px 10px 0 0 }
+.ys a.ghost, .ys button.ghost:not(.product-card button) { background:none; color:var(--t) }
+.ys .hero { display:grid; gap:36px; align-items:center } @media (min-width:900px) { .ys .hero { grid-template-columns:1.2fr 1fr } }
+.ys .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); gap:16px }
+.ys .card { border:1px solid var(--b); background:var(--bg2); border-radius:12px; padding:22px; color:inherit; text-decoration:none }
+.ys a.card:hover, .ys a.card:focus-visible { border-color:var(--v2) }
+.ys ul { padding-left:18px; margin-top:10px }
+.ys .board { border:1px solid var(--b); border-radius:12px; background:var(--bg2); overflow:hidden }
+.ys .board a { display:flex; justify-content:space-between; gap:12px; padding:14px 18px; border-bottom:1px solid var(--b); color:var(--t); text-decoration:none }
+.ys .board span { font:13px var(--fm); color:var(--v2) }
+.ys section.hero { padding:0; min-height:0 }
+main a, main a * { text-decoration:none !important }
+.ys h1 em { font-style:normal; background:linear-gradient(90deg,#4c8dff,#38c8ff); -webkit-background-clip:text; background-clip:text; color:transparent }
+.ys .head { display:flex; justify-content:space-between; align-items:end; gap:12px } .ys .head a { color:var(--v2); margin-bottom:22px }
+.ys .card { transition:transform .25s, box-shadow .25s } .ys a.card:hover { transform:translateY(-6px); box-shadow:0 18px 40px rgba(47,111,228,.22) }
+.ys .shot { position:relative; aspect-ratio:16/9; border-radius:8px; overflow:hidden; margin-bottom:14px; background:linear-gradient(135deg,#0a1230,#2f6fe4,#38c8ff); display:grid; place-items:center; color:#fff; font:700 48px var(--fd) }
+.ys .shot img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
+.ys .chips { display:flex; flex-wrap:wrap; gap:8px } .ys .chips span { border:1px solid var(--b); border-radius:99px; padding:6px 14px; font:13px var(--fm) }
+.ys .cta { margin-top:64px; text-align:center } .ys .cta h2 { margin-top:0 }
+.ys .form { display:grid; gap:12px; max-width:640px; margin-top:28px }
+.ys input, .ys select, .ys textarea { width:100%; box-sizing:border-box; padding:13px; border-radius:8px; border:1px solid var(--b); background:var(--bg); color:var(--t); font:15px var(--fb) }
+.ys .rise { animation:rise .7s ease both } @keyframes rise { from { opacity:0; transform:translateY(24px) } }
+@supports (animation-timeline:view()) { .ys .reveal { animation:rise linear both; animation-timeline:view(); animation-range:entry 0% entry 45% } }
+@media (prefers-reduced-motion:reduce) { .ys * { animation:none !important; transition:none !important } }
+.ys input[type=search]{margin-top:8px} .promo-code { color:#0b57b7 !important } [data-theme=dark] .promo-code { color:#8ed8ff !important }
+
+.ys .deck { position:relative; height:300px }
+.ys .layer { position:absolute; inset:0 0 auto; height:220px; padding:28px; border-radius:16px; border:1px solid var(--b); background:var(--bg2); color:var(--t); animation:rise .6s ease both; transition:transform .6s, opacity .6s }
+.ys .layer small { color:var(--v2); font-family:var(--fm) } .ys .layer h3 { font-size:28px; margin:12px 0 }
+.ys .l0 { z-index:3; background:linear-gradient(135deg,#0b2a6f,#2f6fe4); box-shadow:0 24px 60px rgba(47,111,228,.35) } .ys .l0 h3, .ys .l0 p, .ys .l0 small { color:#fff }
+.ys .l1 { z-index:2; transform:translateY(36px) scale(.94); opacity:.75 } .ys .l2 { z-index:1; transform:translateY(68px) scale(.88); opacity:.45 }
+.ys .marquee { overflow:hidden; mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent) }
+.ys .marquee .chips { flex-wrap:nowrap; width:max-content; animation:slide 30s linear infinite } .ys .marquee span { white-space:nowrap } .ys .marquee:hover .chips { animation-play-state:paused }
+@keyframes slide { to { transform:translateX(-50%) } }
+.ys { position:relative; isolation:isolate } .ys::before { content:""; position:absolute; z-index:-1; top:60px; right:0; width:min(420px,80%); height:420px; border-radius:50%; background:radial-gradient(#4c8dff33,transparent 70%); animation:drift 12s ease-in-out infinite alternate }
+@keyframes drift { to { transform:translate(-30%,30%) } }
+.ys h1, .ys h1 + p { animation:rise .7s ease both } .ys .grid > * { animation:rise .6s ease both } .ys .grid > :nth-child(2) { animation-delay:.1s } .ys .grid > :nth-child(3) { animation-delay:.2s }
+@media (prefers-reduced-motion:reduce) { .ys *, .ys::before { animation:none !important } }
+
+.ys .layer.l0 { animation:fly .8s cubic-bezier(.2,.9,.25,1.2) both } @keyframes fly { from { opacity:0; transform:translate(var(--x),var(--y)) rotate(var(--r)) scale(.5) } }
+.ys .layer.l1 { height:220px; display:flex; align-items:end; padding:14px 28px; transform:translateY(46px) scale(.92) }
+.ys .spark { position:absolute; z-index:4; font-style:normal; font-size:26px; background:var(--bg2); border:1px solid var(--b); border-radius:12px; padding:6px 9px; pointer-events:none; animation:fly 1s ease both, bob 3s 1s ease-in-out infinite alternate }
+@keyframes bob { to { translate:0 -10px } }
+.ys .s0 { top:-24px; left:8% } .ys .s1 { top:-30px; right:14% } .ys .s2 { top:90px; right:-14px } .ys .s3 { bottom:10px; right:10% } .ys .s4 { bottom:0; left:14% } .ys .s5 { top:120px; left:-20px }
+.ys .ico { display:inline-grid; place-items:center; width:52px; height:52px; border-radius:14px; background:#4c8dff22; font-size:26px; margin-bottom:12px; transition:transform .3s } .ys .layer .ico { float:right }
+.ys a.card:hover .ico { transform:rotate(-10deg) scale(1.2) } .ys .stars { color:#ffb547; font-size:20px }
+html.still .ys *, html.still .ys::before { animation:none !important; transition:none !important }
+.ys section.hero { overflow:visible } .ys .layer.l1 { transform:translateY(74px) scale(.92) } .ys .deck { margin-top:12px }
+
+.product-card button:has(.lucide-star) { padding:2px !important }
+.product-card .lucide-star { width:14px; height:14px }
+/* hero: one card, the service changes in place */
+.ys .deck { height:290px; margin:0 }
+.ys .stage { position:relative; height:240px; border-radius:18px; overflow:hidden; display:block; padding:32px; color:#fff; background:linear-gradient(135deg,#081b4b,#1d55c4); box-shadow:0 24px 60px rgba(47,111,228,.3) }
+.ys .stage h3 { font-size:30px; margin:14px 0 8px; color:#fff } .ys .stage p, .ys .stage small { color:#dbe7ff }
+.ys .stage .ico { float:right; background:#ffffff1f }
+.ys .tiles { position:absolute; inset:0; display:grid; grid-template-columns:repeat(12,1fr); grid-template-rows:repeat(6,1fr); pointer-events:none }
+.ys .tiles i { opacity:0; animation:camo 1.3s ease-in-out both }
+@keyframes camo { 40%,60% { opacity:1 } }
+.ys .morph .copy { animation:morph 1.3s ease-in-out both } @keyframes morph { 40%,60% { opacity:0; filter:blur(14px); transform:scale(1.04) } }
+.ys .wipe .sheet { position:absolute; inset:0; background:linear-gradient(110deg,#38c8ff,#2f6fe4); animation:wipe 1.3s cubic-bezier(.7,0,.3,1) both }
+@keyframes wipe { from { clip-path:polygon(-40% 0,-10% 0,-30% 100%,-60% 100%) } 50% { clip-path:polygon(-30% 0,130% 0,110% 100%,-50% 100%) } to { clip-path:polygon(130% 0,160% 0,140% 100%,110% 100%) } }
+.ys .dots { display:flex; flex-wrap:wrap; gap:6px; margin-top:16px }
+.ys .deck .dots button { margin:0; padding:0; width:26px; height:5px; border:0; border-radius:9px; background:#4c8dff44 }
+.ys .deck .dots button[aria-current=true] { background:#4c8dff }
+html.still .ys .tiles, html.still .ys .sheet { display:none }
+@media (prefers-reduced-motion:reduce) { .ys .tiles, .ys .sheet { display:none } }
+
+/* product cards: solid controls that read on any screenshot, badges kept apart */
+.product-card .product-top { position:absolute; inset:12px 12px auto; display:flex; justify-content:space-between; align-items:center; gap:8px; z-index:3 }
+.product-card .status-badge, .product-card .like-badge { position:static !important; margin:0; opacity:1 !important; background:#0a1230e6 !important; color:#fff !important; border:1px solid #ffffff40 !important }
+.product-card .action-btn { opacity:1; background:#0a1230e6 !important; color:#fff !important; border:1px solid #ffffff59 !important }
+.product-card .action-btn.action-primary { background:#2f6fe4 !important; border-color:#2f6fe4 !important }
+/* light mode: defined edges without heavy colour */
+[data-theme=light] .ys .card, [data-theme=light] .ys .board, [data-theme=light] .product-card { border:1px solid #c5d0ea !important; background-color:#fff; box-shadow:0 1px 2px #14225014, 0 8px 24px #1422500d }
+[data-theme=light] .ys input, [data-theme=light] .ys select, [data-theme=light] .ys textarea, [data-theme=light] .ys .chips span { border-color:#c5d0ea; background:#fff }
+[data-theme=light] .ys .cta { background:#eef3ff }

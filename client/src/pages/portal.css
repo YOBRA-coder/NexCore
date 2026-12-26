@@ -1,0 +1,44 @@
+html:has(.yp), body:has(.yp), body:has(.yp) #root { background:#0a1230 !important; min-height:100vh }
+.yp form:not(.box form) { color:inherit }
+.yp h1, .yp h2, .yp h3 { color:#fff !important; -webkit-text-fill-color:#fff }
+.yp p { color:inherit }
+body:has(.yp) nav:not(.yp nav), body:has(.yp) footer { display:none !important }
+.yp { --line:#2a3a6b; background:#0a1230 !important; min-height:100vh; box-sizing:border-box; margin:0 !important; padding:20px max(16px, calc(50% - 414px)) 60px !important; color:#e8eeff; font:15px/1.5 'Space Grotesk',system-ui,sans-serif; color-scheme:dark }
+.yp h1 { font-size:28px; margin:0 0 4px } .yp h2 { font-size:18px; margin:24px 0 10px }
+.yp header { display:flex; justify-content:space-between; align-items:center; gap:12px }
+.yp .tabs { display:flex; gap:4px; overflow-x:auto; position:sticky; top:0; background:#0a1230; border-bottom:1px solid var(--line); z-index:5 }
+.yp .tabs button { background:none; border:0; border-bottom:3px solid transparent; border-radius:0; color:#9fb0dd; white-space:nowrap }
+.yp .tabs button[aria-current=page] { color:#fff; border-color:#4c8dff }
+.yp button { background:#2f6fe4; color:#fff; border:1px solid #4c8dff; border-radius:6px; padding:8px 14px; margin:4px 4px 4px 0; cursor:pointer; font:inherit }
+.yp :focus-visible { outline:2px solid #ffb547; outline-offset:2px }
+.yp input:not([type=checkbox]), .yp select, .yp textarea { box-sizing:border-box; background:#0a1230; color:inherit; border:1px solid var(--line); border-radius:6px; font:inherit }
+.yp [role=alert]:not(:empty) { color:#ffb547 }
+.yp .box, .yp form { background:#131e45; border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:12px; overflow-wrap:anywhere }
+.yp .box form { padding:0; border:0 }
+.yp .flow { display:grid; grid-template-columns:repeat(6,1fr); gap:3px; list-style:none; padding:0; font-size:11px; color:#8494c4 }
+.yp .flow li { border-top:4px solid var(--line); padding-top:4px }
+.yp .flow li.on { border-color:#4c8dff; color:#fff }
+.yp progress { accent-color:#4c8dff }
+.yp section { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr)); gap:0 12px } .yp section h2 { grid-column:1/-1 }
+.yp .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin:12px 0 }
+.yp .stats div { background:#131e45; border:1px solid var(--line); border-radius:10px; padding:12px } .yp .stats b { display:block; font-size:22px }
+@media (min-width:900px) {
+  .yp { display:grid; grid-template-columns:200px minmax(0,1fr); gap:0 28px; align-content:start; padding-inline:max(24px, calc(50% - 640px)) !important }
+  .yp > * { grid-column:2 } .yp > header { grid-column:1/-1 }
+  .yp > .tabs { grid-column:1; grid-row:2 / span 30; flex-direction:column; align-self:start; border:0 }
+  .yp .tabs button { text-align:left; border-bottom:0; border-left:3px solid transparent }
+}
+.yp > button { justify-self:start }
+
+.yp fieldset { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 } .yp fieldset legend { margin-bottom:6px }
+.yp fieldset label { display:inline-flex !important; align-items:center; gap:6px; margin:0 !important; border:1px solid var(--line); border-radius:99px; padding:5px 12px; cursor:pointer }
+.yp input[type=checkbox] { display:inline-block; width:auto; margin:0 6px 0 0; vertical-align:middle } .yp form > b { display:block; margin-bottom:8px }
+.yp .box, .yp form, .yp .stats div { animation:in .35s ease both; transition:border-color .2s, transform .2s } .yp .box:hover { border-color:#4c8dff; transform:translateY(-2px) }
+@keyframes in { from { opacity:0; transform:translateY(10px) } }
+.yp .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px }
+.yp .idcard { border:2px solid #4c8dff; border-radius:14px; padding:16px; background:#131e45; break-inside:avoid } .yp .tag { display:inline-block; border:1px solid var(--line); border-radius:99px; padding:2px 10px; margin:2px; font-size:12px }
+.yp.light { --line:#c9d4f0; background:#f4f7ff !important; color:#101a3a; color-scheme:light }
+.yp.light h1, .yp.light h2, .yp.light h3 { color:#101a3a !important; -webkit-text-fill-color:#101a3a }
+.yp.light .box, .yp.light form, .yp.light .stats div, .yp.light .idcard, .yp.light .tabs { background:#fff } .yp.light input, .yp.light select, .yp.light textarea { background:#fff } .yp.light .tabs button[aria-current=page] { color:#101a3a } .yp.light .tabs button { color:#46557f }
+@media print { body * { visibility:hidden } .yp .cards, .yp .cards *, #card, #card * { visibility:visible } .yp .cards { position:absolute; top:0; left:0; width:100% } .yp .idcard { background:#fff; color:#000 } }
+@media (prefers-reduced-motion:reduce) { .yp * { animation:none !important } }
