@@ -42,3 +42,13 @@ body:has(.yp) nav:not(.yp nav), body:has(.yp) footer { display:none !important }
 .yp.light .box, .yp.light form, .yp.light .stats div, .yp.light .idcard, .yp.light .tabs { background:#fff } .yp.light input, .yp.light select, .yp.light textarea { background:#fff } .yp.light .tabs button[aria-current=page] { color:#101a3a } .yp.light .tabs button { color:#46557f }
 @media print { body * { visibility:hidden } .yp .cards, .yp .cards *, #card, #card * { visibility:visible } .yp .cards { position:absolute; top:0; left:0; width:100% } .yp .idcard { background:#fff; color:#000 } }
 @media (prefers-reduced-motion:reduce) { .yp * { animation:none !important } }
+
+.yp .busy { position:fixed; top:0; left:0; height:3px; width:40%; background:#38c8ff; z-index:50; animation:busy 1s ease-in-out infinite }
+@keyframes busy { from { transform:translateX(-100%) } to { transform:translateX(260%) } }
+.yp summary { cursor:pointer; padding:4px 0 }
+.yp .cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,86mm),1fr)) } .yp .pair { display:grid; gap:8px; justify-items:center }
+.yp .idcard { box-sizing:border-box; width:86mm; max-width:100%; height:54mm; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; border:0; border-radius:3mm; padding:4mm; color:#fff; font-size:11px; line-height:1.35; -webkit-print-color-adjust:exact; print-color-adjust:exact }
+.yp .idcard.front { background:linear-gradient(135deg,#081b4b,#2f6fe4) } .yp .idcard.back { background:linear-gradient(135deg,#0a1230,#12356b) }
+.yp .idcard .who { display:flex; gap:4mm; align-items:center } .yp .idcard .who > img, .yp .idcard .ph { width:23mm; height:23mm; border-radius:2mm; object-fit:cover; flex:none }
+.yp .idcard .ph { display:grid; place-items:center; background:#ffffff2b; font-size:28px } .yp .idcard b { font-size:14px } .yp .idcard p { font-size:9px; margin:4px 0 0 }
+@media print { .yp .idcard { background:revert-layer; color:#fff } .yp .idcard.front { background:#1d55c4 !important } .yp .idcard.back { background:#0a1230 !important } .yp .pair { break-inside:avoid; grid-template-columns:86mm 86mm } .yp .cards { grid-template-columns:1fr } }

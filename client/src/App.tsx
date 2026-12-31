@@ -15,6 +15,7 @@ import { ArticleView } from './pages/ArticlesView';
 import ScrollToTop from './components/ScrollToTopButton';
 import ScrollToTops from './components/ScrollToTop';
 import { Team } from './pages/Team';
+import { ProductDetail } from './pages/ProductDetail';
 import { Portal } from './pages/Portal';
 import { ChatWidget } from './components/ChatWidget';
 import { SITE_URL, SITE_NAME } from './components/SEO';
@@ -94,6 +95,7 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/team" element={<Team />} />
+          <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/portal" element={<Portal />} />
           <Route path="/" element={<Home />} />
           <Route path="/dashboard" element={['admin', 'worker'].includes(sessionStorage.getItem('yrole') || '') && sessionStorage.getItem('yt') ? <Dashboard /> : <Portal />} />

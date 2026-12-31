@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import './portal.css';
+import { Applications } from './Applications';
+import { Card } from './Card';
+import { PersonEditor } from './People';
+import { PROJECTS } from '../utils/data';
 import { SKILLS } from '../utils/data';
 import { ClientHome, ClientsAdmin } from './Clients';
 import { Department } from './Department';
@@ -8,6 +12,15 @@ import { Team } from './TeamBoard';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 const API = import.meta.env.VITE_API_URL || 'http://localhost:4000';
 const DEPTS = ['Software', 'IT and networking', 'Telecoms', 'Robotics and IoT', 'Design', 'Marketing', 'Testing', 'Management'];
+const TEMPLATES: Record<string, [string, string]> = {
+  Other: ['', ''],
+  Programming: ['Build a feature', '1. Read the brief.\n2. Build and test it.\n3. Upload the code or a link, with notes on how to run it.'],
+  Testing: ['Test an app', '1. Create an account and sign in.\n2. Try each main screen on phone and desktop.\n3. Upload a report: steps, what happened, screenshots.'],
+  Marketing: ['Campaign plan', '1. Name the audience and goal.\n2. Draft five posts with images.\n3. Upload the plan and posting dates.'],
+  Design: ['Design task', '1. Review the brand.\n2. Share two directions.\n3. Upload source and exported files.'],
+  Research: ['Research note', '1. State the question.\n2. Compare the options with sources.\n3. Upload a short recommendation.'],
+  Documentation: ['Write documentation', '1. List who will read it.\n2. Write setup and usage steps.\n3. Upload the document.'],
+};
 const stages = ['assigned', 'received', 'started', 'submitted', 'approved', 'paid'];
 const field = { display: 'block', width: '100%', padding: 10, margin: '6px 0' };
 const next: Record<string, string> = { assigned: 'received', received: 'started', started: 'submitted' };
@@ -16,6 +29,7 @@ export function Portal() {
   const [token, setToken] = useState(sessionStorage.getItem('yt') || '');
   const [d, setD] = useState<any>(null);
   const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(0);
   const [light, setLight] = useState(() => localStorage.getItem('yp-light') === '1');
   const [kindFilter, setKind] = useState('');
   const [tab, setTab] = useState(() => sessionStorage.getItem('yp-tab') || 'Jobs');
@@ -27,11 +41,12 @@ export function Portal() {
   const forClient = location.hash.startsWith('#client-invite=');
 
   async function call(url: string, body?: any, file?: File) {
+    if (body || file) setBusy(n => n + 1);
     const r = await fetch(API + url, {
       method: body || file ? 'POST' : 'GET',
       headers: { Authorization: 'Bearer ' + (sessionStorage.getItem('yt') || ''), ...(file ? { 'Content-Type': 'application/octet-stream' } : body ? { 'Content-Type': 'application/json' } : {}) },
       body: file || (body && JSON.stringify(body)),
-    });
+    }).finally(() => { if (body || file) setBusy(n => n - 1); });
     const j = await r.json();
     if (!r.ok) { setMsg(j.error); throw new Error(j.error); }
     return j;
@@ -77,8 +92,16 @@ export function Portal() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = p.file; a.click();
   };
   if (d.client) return (
-    <main className={light ? "yp light" : "yp"}><header><h1>Hi, {d.me.name}</h1><button onClick={() => { sessionStorage.clear(); setToken(''); setD(null); }}>Sign out</button></header>
+    <main className={light ? "yp light" : "yp"}>{busy > 0 && <div className="busy" role="progressbar" aria-label="Working" />}
+      <header><h1>Hi, {d.me.name}</h1><button onClick={() => { sessionStorage.clear(); setToken(''); setD(null); }}>Sign out</button></header>
       <p role="alert">{msg}</p><ClientHome d={d} call={call} load={load} open={open} /></main>
+  );
+  if (d.me.role === 'worker' && terms.body && d.me.agreed !== terms.id) return (
+    <main className={light ? 'yp light' : 'yp'}><h1>Work agreement</h1><p role="alert">{msg}</p>
+      <div className="box" style={{ whiteSpace: 'pre-wrap' }}>{terms.body}</div>
+      <form onSubmit={async e => { e.preventDefault(); try { await call('/api/agree', { version: terms.id }); await load(); } catch { /* shown above */ } }}>
+        <label><input type="checkbox" required /> I have read and accept this agreement</label><br /><button>Accept and continue</button></form>
+      <button onClick={() => { sessionStorage.clear(); setToken(''); setD(null); }}>Sign out</button></main>
   );
   const admin = d.me.role === 'admin';
   const today = new Date().toLocaleDateString('en-CA');
@@ -123,7 +146,7 @@ export function Portal() {
       <h1>{admin ? 'Yobby Admin' : `Hi, ${d.me.name}`}</h1>
       <button onClick={() => { navigator.serviceWorker?.ready.then(r => r.pushManager.getSubscription()).then(x => x?.unsubscribe()); sessionStorage.clear(); setToken(''); setD(null); }}>Sign out</button></header>
       <button onClick={() => { localStorage.setItem('yp-light', light ? '0' : '1'); setLight(!light); }}>{light ? 'Dark mode' : 'Light mode'}</button> <button onClick={notify}>Turn on notifications</button> <button onClick={passkeyAdd}>Add a passkey on this device</button> <button onClick={() => confirm('Remove all your passkeys?') && call('/api/passkey/remove', {}).then(() => setMsg('Passkeys removed.'))}>Remove my passkeys</button>
-      <nav className="tabs">{['Jobs', ...(admin ? ['People', 'Clients', 'Payouts', 'Cards', 'Website', 'Settings'] : ['Me']), ...(d.team ? ['Department'] : []), 'Projects', 'Schedule', 'Team', 'Reports'].map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
+      <nav className="tabs">{['Jobs', ...(admin ? ['People', 'Clients', 'Payouts', 'Cards', 'Website', 'Settings'] : ['Me']), ...(d.team ? ['Department'] : []), ...(d.applications ? ['Applications'] : []), 'Projects', 'Schedule', 'Team', 'Reports'].map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
       <p role="alert">{msg}</p>
       <div className="stats">{(admin ? [['Workers', d.users.filter((u: any) => u.role === 'worker').length], ['Active jobs', d.jobs.filter((j: any) => !['approved', 'paid', 'failed'].includes(j.status)).length], ['To review', d.jobs.filter((j: any) => j.status === 'submitted').length], ['Owed (KES)', d.users.reduce((n: number, u: any) => n + (u.owed || 0), 0)]]
         : [['Rating', d.me.rating ?? 'New'], ['Wallet balance (KES)', d.me.owed || 0], ['Paid to date (KES)', d.me.paid || 0]]).map(([k, v]) => <div key={k}>{k}<b>{v}</b></div>)}</div>
@@ -134,10 +157,11 @@ export function Portal() {
       {d.open.map((j: any) => <div key={j.id} className="box"><b>Recommended: {j.title}</b> · {j.project} · due {j.due} · KES {j.pay}<p>{j.details}</p><button onClick={() => call('/api/claim', { id: j.id }).then(load).catch(load)}>Claim job</button></div>)}
       {groups.map(([name, match]) => { const list = d.jobs.filter(match); return list.length > 0 && <section key={name}><h2>{name}</h2>
         {list.map((j: any) => <div key={j.id} className="box">
-          <b>{j.title}</b> · {j.project} · {j.status}<br />{j.start} to {j.due} · KES {j.pay}{admin && ` · ${who(j.uid) || 'open, unclaimed'}`}<ol className="flow" aria-label={`Status: ${j.status}`}>{stages.map((x, i) => <li key={x} className={i <= stages.indexOf(j.status === 'paying' ? 'approved' : j.status) ? 'on' : ''}>{x}</li>)}</ol><p>{j.details}</p>
+          <details><summary><b>{j.title}</b> · {j.project} · {j.status}{j.due < today && !['approved', 'paid', 'failed'].includes(j.status) ? ' · overdue' : ''}</summary>{j.start} to {j.due} · KES {j.pay}{admin && ` · ${who(j.uid) || 'open, unclaimed'}`}<ol className="flow" aria-label={`Status: ${j.status}`}>{stages.map((x, i) => <li key={x} className={i <= stages.indexOf(j.status === 'paying' ? 'approved' : j.status) ? 'on' : ''}>{x}</li>)}</ol><p>{j.details}</p>
           {!admin && next[j.status] && <button onClick={() => step(j.id, next[j.status])}>{{ assigned: 'Confirm received', received: 'Start work', started: 'Submit for review' }[j.status as 'assigned']}</button>}
           {j.test === 1 && <p><b>Entry test</b>{j.status === 'failed' ? ': not passed' : j.status === 'paid' ? ': passed' : ''}</p>}
           {admin && j.test === 1 && !['paid', 'failed'].includes(j.status) && <>{j.status === 'submitted' && <button onClick={() => call('/api/test', { id: j.id, pass: true }).then(load).catch(() => {})}>Pass</button>}<button onClick={() => confirm('Fail this test? A second fail suspends the account.') && call('/api/test', { id: j.id, pass: false }).then(load).catch(() => {})}>Fail</button></>}
+          {admin && j.status === 'submitted' && j.lead_ok === 1 && <p><b>Team lead approved. Your final approval is needed.</b></p>}
           {admin && !j.test && j.status === 'submitted' && <><button onClick={() => step(j.id, 'approved')}>Approve</button> <button onClick={() => step(j.id, 'changes')}>Ask for changes</button></>}
           {admin && j.status === 'approved' && <><button onClick={() => confirm(`Send KES ${j.pay} to ${who(j.uid)} on ${d.users.find((u: any) => u.id === j.uid)?.payinfo || 'no number'}?`) && call('/api/pay', { id: j.id }).finally(load).catch(() => {})}>Pay with M-Pesa</button> <button onClick={() => confirm('Record as paid outside this system?') && step(j.id, 'paid')}>Mark paid</button></>}
           {admin && j.status === 'paying' && <><button onClick={() => confirm('Does the M-Pesa statement show this payment?') && step(j.id, 'paid')}>Confirm paid</button> <button onClick={() => confirm('Only if the statement shows NO payment. Reset?') && step(j.id, 'reset')}>Reset</button></>}
@@ -145,19 +169,25 @@ export function Portal() {
           {j.needs_price === 1 && <p><b>Waiting for a price.</b> {admin && <button onClick={() => { const pay = prompt('Pay (KES)'); if (pay) call('/api/price', { id: j.id, pay }).then(load).catch(() => {}); }}>Set price</button>}</p>}
           {d.posts.filter((p: any) => p.job === j.id).slice().reverse().map((p: any) => <p key={p.id}>{who(p.uid) || 'Admin'}: {p.body.startsWith('My location: https://maps.google.com/?q=') ? <a href={p.body.slice(13)} target="_blank" rel="noreferrer">Location check-in</a> : p.body} {p.file && <button onClick={() => open(p)}>Download</button>}</p>)}
           <form onSubmit={submit(v => call('/api/post?' + new URLSearchParams({ kind: 'comment', body: v.body, job: String(j.id) }), {}))}>{input('body', 'Ask or reply')}<button>Send message</button></form>
+          {j.link && <p><a href={j.link} target="_blank" rel="noreferrer">Open job link</a></p>}{j.posted && <p>Posted {j.posted}{j.type && ` · ${j.type}`}</p>}
+          {admin && <details><summary>Edit or delete job</summary><form key={j.title + j.due} onSubmit={async (e: any) => { e.preventDefault(); try { await call('/api/job/update', { id: j.id, ...Object.fromEntries(new FormData(e.currentTarget)) }); await load(); setMsg('Job updated.'); } catch { /* shown above */ } }}>
+            {[['title', 'Title', j.title], ['details', 'Details', j.details], ['link', 'Link', j.link], ['due', 'Due', j.due]].map(([n, l, v]) => <label key={n}>{l}<input style={field} name={n} type={n === 'due' ? 'date' : 'text'} defaultValue={v} /></label>)}<button>Save changes</button></form>
+            <button onClick={() => confirm('Delete this job and its messages?') && call('/api/job/delete', { id: j.id }).then(load).catch(() => {})}>Delete job</button></details>}
           {admin && ['assigned', 'received', 'started'].includes(j.status) && <label>Move to <select value="" onChange={e => call('/api/reassign', { id: j.id, uid: e.target.value }).then(load).catch(() => {})}><option value="">choose worker</option>{d.users.filter((u: any) => u.role === 'worker' && u.id !== j.uid).map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>}
           {!admin && j.status === 'started' && <button onClick={() => navigator.geolocation.getCurrentPosition(
             p => call('/api/post?' + new URLSearchParams({ kind: 'comment', job: String(j.id), body: `My location: https://maps.google.com/?q=${p.coords.latitude},${p.coords.longitude}` }), {}).then(load),
             () => setMsg('Location was not shared.'))}>Share my location once</button>}
           {!admin && j.status === 'started' && <form id={`sub${j.id}`} onSubmit={send(j.id)}>{input('body', 'Notes')}<input name="file" type="file" multiple /> <button>Upload</button></form>}
+        </details>
         </div>)}</section>; })}
       </div>
       {admin ? <>
         <div hidden={tab !== 'Jobs'}><h2>New job</h2>
         <form onSubmit={async (e: any) => { e.preventDefault(); const f = e.currentTarget; const data = new FormData(f); const files = data.getAll('files') as File[]; data.delete('files');
           try { setMsg('Saving…'); const { id } = await call('/api/jobs', Object.fromEntries(data)); await attach(id, 'brief', 'Attachment', files); f.reset(); await load(); setMsg('Job saved.'); } catch (x: any) { setMsg(x.message); } }}>
+          <label>Kind of work<select style={field} name="type" onChange={e => { const f = e.target.form!, t = TEMPLATES[e.target.value]; if (t) { const set = (n: string, v: string) => { const el = f.elements.namedItem(n) as HTMLInputElement; if (!el.value) el.value = v; }; set('title', t[0]); set('details', t[1]); } }}>{Object.keys(TEMPLATES).map(k => <option key={k}>{k}</option>)}</select></label>
           <label>Worker<select style={field} name="uid"><option value="">Open: recommend by skill</option>{d.users.filter((u: any) => u.role === 'worker').map((u: any) => <option key={u.id} value={u.id}>{u.name} ({u.skills})</option>)}</select></label>
-          {input('project', 'Project')}{input('title', 'Job title')}{input('details', 'Details', 'text', false)}{input('start', 'Start', 'date')}{input('due', 'Due', 'date')}{input('pay', 'Pay (KES)', 'number')}{input('minRating', 'Minimum rating (open jobs only, 0 to 100)', 'number', false)}
+          <label>Project (pick one or type a new name)<input style={field} name="project" list="projects" /><datalist id="projects">{[...new Set([...d.projects.map((p: any) => p.name), ...PROJECTS.map(p => p.name)])].map((n: any) => <option key={n} value={n} />)}</datalist></label>{input('title', 'Job title')}<label>Details and steps<textarea style={field} name="details" rows={4} /></label>{input('link', 'Link (app, repository, brief)', 'url', false)}<label><input type="checkbox" name="anyone" /> Open job: anyone may claim it, whatever their skills</label><label>Start<input style={field} name="start" type="date" defaultValue={today} /></label>{input('due', 'Due', 'date')}{input('pay', 'Pay (KES)', 'number')}{input('minRating', 'Minimum rating (open jobs only, 0 to 100)', 'number', false)}
           <label>Attachments (any format)<input style={field} name="files" type="file" multiple /></label>
           <button>Assign job</button>
         </form>
@@ -177,18 +207,16 @@ export function Portal() {
           <b>Add a person (no application needed)</b>{input('name', 'Name')}{input('email', 'Email', 'email')}{input('title', 'Designation')}{picker()}
           <label><input type="checkbox" name="test" /> Must pass an entry test first</label><br /><button>Add and invite</button>
         </form>
-        {d.users.filter((u: any) => u.role !== 'admin' && u.title !== 'Client').map((u: any) => <div key={u.id} className="box">
-          <b>{u.name}</b> · {u.email} · {u.role} · rating {u.rating ?? 'new'} · {u.points} challenge points · {u.agreed ? `accepted agreement v${u.agreed} on ${u.agreed_at}` : 'no agreement on record'}<p>{u.note}</p>{u.role === 'worker' && <p><select aria-label="Department" value={u.dept} onChange={e => call('/api/dept', { id: u.id, dept: e.target.value, lead: u.lead }).then(load)}><option value="">No department</option>{DEPTS.map(x => <option key={x}>{x}</option>)}</select>
-            <label> <input type="checkbox" checked={!!u.lead} onChange={e => call('/api/dept', { id: u.id, dept: u.dept, lead: e.target.checked }).then(load)} /> Team lead</label></p>}<p>{u.address} {u.payinfo && `· M-Pesa ${u.payinfo}`} {u.testing ? `· on test, ${u.fails} failed${u.retry ? ', asks for a second attempt' : ''}` : ''}</p>
-          <form onSubmit={submit(async v => { const r = await call('/api/invite', { ...v, id: u.id, skills: [v.skills].flat().join(', ') }); prompt(r.emailed ? 'Invite emailed. Link:' : 'Email not sent. Copy this link to them:', r.link); })}>
+        {d.users.filter((u: any) => !['admin', 'applicant', 'rejected'].includes(u.role) && u.title !== 'Client').map((u: any) => <div key={u.id} className="box">
+          <b>{u.name}</b> · {u.email} · {u.role} · rating {u.rating ?? 'new'} · {u.points} challenge points · {u.agreed ? `accepted agreement v${u.agreed} on ${u.agreed_at}` : 'no agreement on record'}<p>{u.note.split(/(https?:\/\/\S+)/).map((x: string, i: number) => i % 2 ? <a key={i} href={x} target="_blank" rel="noreferrer">Open application file</a> : x)}</p>{u.role === 'worker' && <p><select aria-label="Department" value={u.dept} onChange={e => call('/api/dept', { id: u.id, dept: e.target.value, lead: u.lead }).then(load)}><option value="">No department</option>{DEPTS.map(x => <option key={x}>{x}</option>)}</select>
+            <label> <input type="checkbox" checked={!!u.lead} onChange={e => call('/api/dept', { id: u.id, dept: u.dept, lead: e.target.checked }).then(load)} /> Team lead</label> <label><input type="checkbox" checked={!!u.hr} onChange={e => call('/api/hr/flag', { id: u.id, hr: e.target.checked }).then(load)} /> HR (handles applications)</label></p>}<p>{u.address} {u.payinfo && `· M-Pesa ${u.payinfo}`} {u.testing ? `· on test, ${u.fails} failed${u.retry ? ', asks for a second attempt' : ''}` : ''}</p>
+          {u.role === 'worker' ? <PersonEditor u={u} call={call} load={load} picker={picker} /> : <form onSubmit={submit(async v => { const r = await call('/api/invite', { ...v, id: u.id, skills: [v.skills].flat().join(', ') }); prompt(r.emailed ? 'Invite emailed. Link:' : 'Email not sent. Copy this link to them:', r.link); })}>
             {input('title', 'Designation')}{picker()}<label><input type="checkbox" name="test" defaultChecked={u.role === 'applicant'} /> Must pass an entry test first</label><button>{u.role === 'applicant' ? 'Select and invite' : u.role === 'inactive' ? 'Reactivate and invite' : 'Update and re-invite'}</button>
-          </form>
+          </form>}
           {u.role === 'worker' && <button onClick={() => confirm(`Deactivate ${u.name}? This blocks their access and removes their upcoming shifts.`) && call('/api/deactivate', { id: u.id }).then(load).catch(() => {})}>Deactivate</button>}
         </div>)}
-      </div></> : <div hidden={tab !== 'Me'}><div id="card" className="box">
-        <h3>Yobby Technologies Ltd</h3><b>{d.me.name}</b><p>{d.me.title}<br />{d.me.skills}<br />Staff ID YT-{String(d.me.id).padStart(4, '0')}</p>
-        <button onClick={() => window.print()}>Print card</button>
-      </div></div>}
+      </div></> : <div hidden={tab !== 'Me'}><div>{d.me.lead ? <p><b>You lead the {d.me.dept || 'team'} department.</b> Use the Department tab to assign and review work.</p> : null}
+        <div className="cards"><Card u={d.me} /></div><button onClick={() => window.print()}>Print card</button></div></div>}
       {!admin && tab === 'Me' && <div className="box"><b>Earnings by month</b>{Object.entries(d.jobs.filter((j: any) => ['approved', 'paying', 'paid'].includes(j.status)).reduce((m: any, j: any) => { const k = (j.submitted || j.due).slice(0, 7); m[k] = (m[k] || 0) + j.pay; return m; }, {})).map(([m, n]) => <p key={m}>{m}: KES {n as number}</p>)}</div>}
       {!admin && tab === 'Me' && <form key={d.me.skills + d.me.address} onSubmit={async (e: any) => { e.preventDefault(); const f = new FormData(e.currentTarget);
         try { await call('/api/profile', { address: f.get('address'), skills: f.getAll('skills') }); await load(); setMsg('Profile saved.'); } catch { /* shown above */ } }}>
@@ -217,9 +245,7 @@ export function Portal() {
       {d.team && tab === 'Department' && <div><Department d={d} call={call} load={load} open={open} /></div>}
       {admin && tab === 'Clients' && <div><ClientsAdmin d={d} call={call} load={load} /></div>}
       {admin && tab === 'Cards' && <div><h2>Staff cards</h2><button onClick={() => window.print()}>Print all cards</button>
-        <div className="cards">{d.users.filter((u: any) => u.role === 'worker').map((u: any) => <div key={u.id} className="idcard">
-          <small>YOBBY TECHNOLOGIES LTD</small><h3>{u.name}</h3><p>{u.title}{u.dept && ` · ${u.dept}`}{u.lead ? ' · Team lead' : ''}</p>
-          <div>{u.skills.split(', ').filter(Boolean).map((x: string) => <span key={x} className="tag">{x}</span>)}</div><p>Staff ID YT-{String(u.id).padStart(4, '0')}</p></div>)}</div>
+        <div className="cards">{d.users.filter((u: any) => u.role === 'worker').map((u: any) => <Card key={u.id} u={u} />)}</div>
         {!d.users.some((u: any) => u.role === 'worker') && <p>Add people first and their cards appear here.</p>}</div>}
       {admin && tab === 'Settings' && <div><h2>Website</h2>
         <div className="box">{[['promo_show', 'Show the offer banner'], ['animations', 'Website animations'], ['reviews_show', 'Show client reviews']].map(([id, label]) => <label key={id} style={{ display: 'block' }}><input type="checkbox" defaultChecked onChange={e => call('/api/content', { kind: 'text', item: { id, title: id, value: e.target.checked ? 'yes' : 'no' } }).then(() => setMsg('Saved. Reload the website.'))} ref={el => { if (el && !el.dataset.set) { el.dataset.set = '1'; call('/api/content').then(rows => { el.checked = rows.find((r: any) => r.kind === 'text' && r.item.id === id)?.item.value !== 'no'; }); } }} /> {label}</label>)}</div>
@@ -233,10 +259,13 @@ export function Portal() {
           <label>Payment type<select style={field} name="command" defaultValue={d.pay.command}><option>BusinessPayment</option><option>SalaryPayment</option></select></label>
           <p>Keys and the security credential stay in the server’s environment, never in the browser. The shortcode must be enabled for B2C by Safaricom.</p><button>Save</button>
         </form></div>}
+      {d.applications && tab === 'Applications' && <div><Applications d={d} call={call} load={load} picker={picker} admin={admin} /></div>}
+      {admin && tab === 'Reports' && <details className="box"><summary><b>Audit log</b> (last 200 changes)</summary>{d.audit.map((x: any) => <p key={x.id}>{x.at} UTC · {x.name} · {x.action.slice(1)} {x.target && '#' + x.target}</p>)}</details>}
       <div hidden={tab !== 'Projects'}>
       <h2>Projects</h2>
       {d.projects.map((p: any) => <div key={p.name} className="box">
-        <b>{p.name}</b> · {p.done} of {p.total} jobs done<progress style={field} value={p.done} max={p.total} />
+        <b>{p.name}</b> · {p.done} of {p.total} jobs done{admin && <p><button onClick={() => { const to = prompt('New project name', p.name); if (to) call('/api/project/change', { name: p.name, to }).then(load); }}>Rename</button><button onClick={() => confirm(`Remove project ${p.name}? Its jobs stay, without a project. Its documents are removed.`) && call('/api/project/change', { name: p.name }).then(load)}>Remove</button></p>}<progress style={field} value={p.done} max={p.total} />
+        <details><summary>{admin ? 'All work on this project' : 'My part in this project'}</summary>{d.jobs.filter((j: any) => j.project === p.name).map((j: any) => <p key={j.id}>{j.title} · {j.status}{admin && ` · ${who(j.uid) || 'open'}`}{j.score ? ` · score ${j.score}` : ''}{j.revisions ? ` · ${j.revisions} change requests` : ''}</p>)}</details>
         {d.docs.filter((x: any) => x.project === p.name).map((x: any) => <p key={x.id}>{x.title} {x.url && <a href={x.url} target="_blank" rel="noreferrer">Open link</a>} {x.file && <button onClick={() => open(x, 'doc')}>Download</button>}</p>)}
       </div>)}
       {admin && <form onSubmit={submit(v => { const file = v.file?.size ? v.file as File : undefined;

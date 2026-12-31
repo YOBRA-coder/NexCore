@@ -1,5 +1,6 @@
 // Defaults. Admin changes under Website > page text.
 export const T: Record<string, string> = {
+ "card_terms": "This card is the property of Yobby Technologies Ltd. It is not transferable. Return it when your engagement ends. If found, please contact us.",
  "promo_show": "yes",
  "animations": "yes",
  "reviews_show": "yes",

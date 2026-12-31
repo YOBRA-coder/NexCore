@@ -1,6 +1,6 @@
 const express=require('express'),crypto=require('crypto'),fs=require('fs'),path=require('path');
 const {DatabaseSync}=require('node:sqlite');
-const {ADMIN_EMAIL='admin@yobbytech.com',ADMIN_PASSWORD='Admin@2027',PORTAL_URL='http://localhost:5173/portal',CORS_ORIGIN='http://localhost:5173',RESEND_API_KEY,MAIL_FROM}=process.env;
+const {ADMIN_EMAIL,ADMIN_PASSWORD,PORTAL_URL='http://localhost:5173/portal',CORS_ORIGIN='http://localhost:5173',RESEND_API_KEY,MAIL_FROM}=process.env;
 fs.mkdirSync('uploads',{recursive:true});
 const db=new DatabaseSync('yobby.db');
 db.exec(`CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT,email TEXT UNIQUE,role TEXT DEFAULT 'applicant',title TEXT DEFAULT '',skills TEXT DEFAULT '',payinfo TEXT DEFAULT '',note TEXT DEFAULT '',pass TEXT,invite TEXT,expires INTEGER);
@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,uid INTEGER,admin INT
 try{db.exec('ALTER TABLE docs ADD COLUMN client INTEGER DEFAULT 0')}catch{}
 db.exec(`CREATE TABLE IF NOT EXISTS reactions(project TEXT,visitor TEXT,liked INTEGER,stars INTEGER,at TEXT DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(project,visitor));
 CREATE TABLE IF NOT EXISTS reviews(uid INTEGER PRIMARY KEY,stars INTEGER,body TEXT,approved INTEGER DEFAULT 0);`);
+for(const c of ["users ADD COLUMN photo TEXT DEFAULT ''",'users ADD COLUMN public INTEGER DEFAULT 0',"users ADD COLUMN worktype TEXT DEFAULT ''",'jobs ADD COLUMN anyone INTEGER DEFAULT 0',"jobs ADD COLUMN type TEXT DEFAULT ''","jobs ADD COLUMN link TEXT DEFAULT ''","jobs ADD COLUMN posted TEXT DEFAULT ''"])try{db.exec('ALTER TABLE '+c)}catch{}
+for(const c of ['users ADD COLUMN card TEXT','jobs ADD COLUMN lead_ok INTEGER DEFAULT 0'])try{db.exec('ALTER TABLE '+c)}catch{}
+for(const c of ['users ADD COLUMN hr INTEGER DEFAULT 0',"users ADD COLUMN rec TEXT DEFAULT ''","users ADD COLUMN hr_note TEXT DEFAULT ''","reviews ADD COLUMN name TEXT"])try{db.exec('ALTER TABLE '+c)}catch{}
+db.exec('CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,uid INTEGER,action TEXT,target TEXT,at TEXT DEFAULT CURRENT_TIMESTAMP)');
 const q=(s,...a)=>db.prepare(s).all(...a), run=(s,...a)=>db.prepare(s).run(...a), one=(s,...a)=>q(s,...a)[0];
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex'), rand=()=>crypto.randomBytes(24).toString('hex');
 const hash=(p,s=rand())=>s+':'+crypto.scryptSync(p,s,64).toString('hex');
@@ -61,7 +65,7 @@ const leads=(u,job)=>!!(u.lead&&u.dept&&one('SELECT 1 FROM jobs j JOIN users w O
 const setting=(n,d)=>one('SELECT value FROM settings WHERE name=?',n)?.value??d;
 // Open jobs: minimum rating applies, and top performers see them first.
 const eligible=(u,j)=>{const rating=one('SELECT avg(score) r FROM jobs WHERE uid=?',u.id).r||0;
-  return rating>=j.min_rating&&(rating>=setting('topRating',85)||Date.now()-j.opened>=setting('earlyHours',24)*36e5)&&match(u,j)>0};
+  return rating>=j.min_rating&&(rating>=setting('topRating',85)||Date.now()-j.opened>=setting('earlyHours',0)*36e5)&&(!!j.anyone||match(u,j)>0)};
 const match=(u,j)=>{const t=` ${j.project} ${j.title} ${j.details} `.toLowerCase();
   return String(u.skills).toLowerCase().split(',').map(x=>x.trim()).filter(x=>x&&new RegExp('(^|[^a-z0-9])'+x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|[^a-z0-9])').test(t)).length};
 app.set('trust proxy','loopback'); // real client IPs behind a local Nginx
@@ -94,7 +98,15 @@ app.post('/api/react',(r,s)=>{const{id,liked,stars}=r.body||{},now=Date.now(),re
   if(recent.length>60)return fail(s,'Slow down',429);votes.set(r.ip,[...recent,now]);
   if(!one("SELECT 1 FROM content WHERE kind='project' AND id=?",String(id)))return fail(s,'Unknown product');
   run('INSERT OR REPLACE INTO reactions(project,visitor,liked,stars) VALUES(?,?,?,?)',id,sha(one("SELECT value FROM settings WHERE name='salt'").value+r.ip),liked?1:0,Math.min(5,Math.max(0,Math.round(+stars)||0)));s.json({likes:likesOf(id)})});
-app.get('/api/reviews',(r,s)=>s.json(q("SELECT u.name,v.stars,v.body FROM reviews v JOIN users u ON u.id=v.uid WHERE v.approved=1")));
+app.get('/api/reviews',(r,s)=>s.json(q("SELECT coalesce(v.name,u.name) name,v.stars,v.body FROM reviews v LEFT JOIN users u ON u.id=v.uid WHERE v.approved=1")));
+app.get('/api/team',(r,s)=>s.json(q("SELECT id,name,title,dept,lead,photo FROM users WHERE public=1 AND role='worker' ORDER BY lead DESC,name")));
+// Public page behind the QR code on a staff card.
+app.get('/api/verify/:code',(r,s)=>{const u=one("SELECT * FROM users WHERE card=?",r.params.code),ok=u?.role==='worker';
+  const e=v=>String(v||'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+  s.set('Cache-Control','no-store').send(`<!doctype html><meta name="viewport" content="width=device-width"><title>Yobby card check</title><body style="font-family:sans-serif;text-align:center;padding:32px;background:#0a1230;color:#fff"><h2>Yobby Technologies Ltd</h2><h1 style="color:${ok?'#4ade80':'#f87171'}">${ok?'Valid staff card':'Card not valid'}</h1>${ok?`${u.photo?`<img src="${e(u.photo.replace(/^https?:\/\/[^/]+/,''))}" alt="" style="width:160px;height:160px;object-fit:cover;border-radius:12px">`:''}<h2>${e(u.name)}</h2><p>${e(u.title)}<br>${e(u.dept)}<br>${e(u.worktype)}<br>Staff ID YT-${String(u.id).padStart(4,'0')}</p>`:''}`)});
+app.post('/api/feedback',limit,(r,s)=>{const name=String(r.body?.name||'').trim().slice(0,60),body=String(r.body?.body||'').trim().slice(0,600),stars=Math.round(+r.body?.stars);
+  if(!name||!body||!(stars>=1&&stars<=5))return fail(s,'Name, a rating and a few words are required');
+  run('INSERT INTO reviews(uid,name,stars,body) VALUES(?,?,?,?)',-(Date.now()*100+Math.floor(Math.random()*100)),name+' (visitor)',stars,body);s.json({ok:1})});
 app.post('/api/apply',limit,(r,s)=>{const{name,email,note=''}=r.body||{};if(!name||!email)return fail(s,'Name and email required');
   run('INSERT OR IGNORE INTO users(name,email,note) VALUES(?,?,?)',String(name),String(email).toLowerCase(),String(note));s.json({ok:1})});
 const session=u=>{const t=rand();run('INSERT INTO sessions VALUES(?,?,?)',sha(t),u,Date.now()+6048e5);return{token:t}};
@@ -129,9 +141,15 @@ app.get('/api/client/doc/:id',(r,s)=>{const d=one('SELECT d.* FROM docs d JOIN c
 app.post('/api/client/review',(r,s)=>{const stars=Math.round(+r.body.stars),body=String(r.body.body||'').trim().slice(0,600);
   if(r.u.role!=='client'||!(stars>=1&&stars<=5)||!body)return fail(s,'Choose 1 to 5 stars and write a few words');
   run('INSERT OR REPLACE INTO reviews VALUES(?,?,?,0)',r.u.id,stars,body);s.json({ok:1})});
+app.use('/api',(r,s,n)=>{const v=one('SELECT max(id) v FROM agreement').v;
+  if(r.u.role==='worker'&&v&&r.u.agreed!==v&&!['/data','/agree'].includes(r.path))return fail(s,'Read and accept the work agreement first',403);n()});
+app.post('/api/agree',(r,s)=>{const v=one('SELECT max(id) v FROM agreement').v;if(!v||+r.body.version!==v)return fail(s,'The agreement changed. Reload and read it again');
+  run('UPDATE users SET agreed=?,agreed_at=CURRENT_TIMESTAMP WHERE id=?',v,r.u.id);s.json({ok:1})});
+app.use('/api',(r,s,n)=>{if(r.method==='POST'){const action=r.path,target=String(r.body?.id??r.body?.uid??r.query.job??'').slice(0,60);
+  s.on('finish',()=>{if(s.statusCode<400)run('INSERT INTO audit(uid,action,target) VALUES(?,?,?)',r.u.id,action,target)})}n()});
 const admin=(r,s,n)=>r.u.role==='admin'?n():fail(s,'Admins only',403);
-const safe="dept,lead,address,testing,fails,retry,agreed,agreed_at,id,name,email,role,title,skills,payinfo,note";
-app.get('/api/data',(r,s)=>{const a=r.u.role==='admin',w=a?'':' WHERE uid='+r.u.id;
+const safe="hr,rec,hr_note,card,photo,public,worktype,dept,lead,address,testing,fails,retry,agreed,agreed_at,id,name,email,role,title,skills,payinfo,note";
+app.get('/api/data',(r,s)=>{run("UPDATE users SET card=lower(hex(randomblob(12))) WHERE card IS NULL AND role='worker'");const a=r.u.role==='admin',w=a?'':' WHERE uid='+r.u.id;
   const users=q(`SELECT ${safe} FROM users${a?'':' WHERE id='+r.u.id}`).map(u=>({...u,...one('SELECT round(avg(score)) rating, sum(CASE WHEN paid THEN pay ELSE 0 END) paid, sum(CASE WHEN status IN (\'approved\',\'paying\') AND NOT paid THEN pay ELSE 0 END) owed FROM jobs WHERE uid=?',u.id)}));
   const projects=q("SELECT project name,count(*) total,sum(status IN ('approved','paying','paid')) done FROM jobs WHERE project!='' GROUP BY project").filter(p=>access(r.u,p.name));
   const mineRow="(SELECT id FROM board WHERE uid="+r.u.id+")";
@@ -141,22 +159,26 @@ app.get('/api/data',(r,s)=>{const a=r.u.role==='admin',w=a?'':' WHERE uid='+r.u.
   const open=a||r.u.testing?[]:q('SELECT * FROM jobs WHERE uid IS NULL').map(j=>({...j,match:match(r.u,j)})).filter(j=>eligible(r.u,j)).sort((x,y)=>y.match-x.match);
   let team=null;
   if(r.u.lead&&r.u.dept){const members=q("SELECT id,name,skills,testing FROM users WHERE role='worker' AND dept=?",r.u.dept);
-    const jobs=q("SELECT j.id,j.uid,j.project,j.title,j.details,j.due,j.status FROM jobs j JOIN users u ON u.id=j.uid WHERE u.dept=? AND j.test=0 ORDER BY due",r.u.dept);
+    const jobs=q("SELECT j.id,j.uid,j.project,j.title,j.details,j.due,j.status,j.lead_ok FROM jobs j JOIN users u ON u.id=j.uid WHERE u.dept=? AND j.test=0 ORDER BY due",r.u.dept);
     const posts=q('SELECT p.* FROM posts p JOIN jobs j ON j.id=p.job JOIN users u ON u.id=j.uid WHERE u.dept=? AND j.test=0 ORDER BY p.id DESC LIMIT 200',r.u.dept);team={members,jobs,posts}}
-  s.json({reviews:a?q('SELECT v.*,u.name FROM reviews v JOIN users u ON u.id=v.uid'):[],pay:a?{shortcode:String(setting('shortcode','')),initiator:String(setting('initiator','')),command:setting('command','BusinessPayment')}:null,enquiries:a?q('SELECT * FROM enquiries WHERE done=0 ORDER BY id DESC'):[],messages:a?q('SELECT * FROM messages ORDER BY id'):[],team,settings:{topRating:setting('topRating',85),earlyHours:setting('earlyHours',24)},open,board,names,projects,docs:q('SELECT * FROM docs ORDER BY id DESC').filter(x=>access(r.u,x.project)),events:q(`SELECT * FROM events WHERE end>=?${a?'':' AND (uid IS NULL OR uid='+r.u.id+')'} ORDER BY start`,new Date(Date.now()+108e5).toISOString().slice(0,16)),me:users.find(u=>u.id===r.u.id),users,jobs:q(`SELECT * FROM jobs${w} ORDER BY due`),posts:q(`SELECT * FROM posts${a?'':` WHERE uid=${r.u.id} OR job IN (SELECT id FROM jobs WHERE uid=${r.u.id})`} ORDER BY id DESC LIMIT 200`)})});
+  s.json({audit:a?q('SELECT a.id,a.action,a.target,a.at,u.name FROM audit a LEFT JOIN users u ON u.id=a.uid ORDER BY a.id DESC LIMIT 200'):[],applications:a||r.u.hr?q("SELECT id,name,email,note,title,skills,rec,hr_note FROM users WHERE role='applicant' ORDER BY id DESC"):null,reviews:a?q('SELECT v.uid,v.stars,v.body,v.approved,coalesce(v.name,u.name) name FROM reviews v LEFT JOIN users u ON u.id=v.uid'):[],pay:a?{shortcode:String(setting('shortcode','')),initiator:String(setting('initiator','')),command:setting('command','BusinessPayment')}:null,enquiries:a?q('SELECT * FROM enquiries WHERE done=0 ORDER BY id DESC'):[],messages:a?q('SELECT * FROM messages ORDER BY id'):[],team,settings:{topRating:setting('topRating',85),earlyHours:setting('earlyHours',0)},open,board,names,projects,docs:q('SELECT * FROM docs ORDER BY id DESC').filter(x=>access(r.u,x.project)),events:q(`SELECT * FROM events WHERE end>=?${a?'':' AND (uid IS NULL OR uid='+r.u.id+')'} ORDER BY start`,new Date(Date.now()+108e5).toISOString().slice(0,16)),me:users.find(u=>u.id===r.u.id),users,jobs:q(`SELECT * FROM jobs${w} ORDER BY due`),posts:q(`SELECT * FROM posts${a?'':` WHERE uid=${r.u.id} OR job IN (SELECT id FROM jobs WHERE uid=${r.u.id})`} ORDER BY id DESC LIMIT 200`)})});
 app.post('/api/invite',admin,async(r,s)=>{const{id,title='',skills='',test}=r.body,u=one("SELECT * FROM users WHERE id=? AND role!='admin'",id);if(!u)return fail(s,'No such person');
   const t=rand(),link=PORTAL_URL+'#invite='+t;run("UPDATE users SET testing=CASE WHEN ? THEN 1 ELSE testing END,fails=CASE WHEN role='suspended' THEN 0 ELSE fails END,role='worker',title=?,skills=?,invite=?,expires=? WHERE id=?",test?1:0,title,skills,sha(t),Date.now()+1728e5,id);
   s.json({link,emailed:await mail(u.email,'Your Yobby portal invite',`Hi ${u.name}, set your password within 48 hours: ${link}`)})});
-app.post('/api/jobs',admin,async(r,s)=>{const{uid,project,title,details,start,due,pay}=r.body;
+app.post('/api/jobs',admin,async(r,s)=>{const{uid,project,title,details,start,due,pay,type='',link='',anyone}=r.body;
+  if(link&&!/^https?:\/\//.test(link))return fail(s,'Links start with http:// or https://');
+  const extra=id=>run("UPDATE jobs SET type=?,link=?,anyone=?,posted=date('now','+3 hours') WHERE id=?",String(type),String(link),anyone?1:0,id);
   if(!uid){if(!title||!due)return fail(s,'Title and due date required');
     const open=run('INSERT INTO jobs(project,title,details,start,due,pay) VALUES(?,?,?,?,?,?)',project||'',title,details||'',start||due,due,Math.max(0,+pay||0));
     run('UPDATE jobs SET min_rating=?,opened=? WHERE id=?',Math.min(100,Math.max(0,+r.body.minRating||0)),Date.now(),open.lastInsertRowid);
+    extra(open.lastInsertRowid);
     const job=one('SELECT * FROM jobs WHERE id=?',open.lastInsertRowid);
     s.json({ok:1,id:Number(open.lastInsertRowid)});for(const w of q("SELECT * FROM users WHERE role='worker' AND testing=0"))if(eligible(w,job))await mail(w.email,'Recommended job: '+title,`It matches your skills. Claim it at ${PORTAL_URL}`);return}
   const u=one("SELECT * FROM users WHERE id=? AND role='worker'",uid);
   if(u?.testing&&u.fails&&!u.retry)return fail(s,'They have not asked for a second attempt yet');
   if(!u||!title||!due)return fail(s,'Worker, title and due date required');
   const made=run('INSERT INTO jobs(uid,project,title,details,start,due,pay,assigned_at) VALUES(?,?,?,?,?,?,?,?)',uid,project||'',title,details||'',start||due,due,u.testing?0:Math.max(0,+pay||0),Date.now());
+  extra(made.lastInsertRowid);
   if(u.testing){run('UPDATE jobs SET test=1 WHERE id=?',made.lastInsertRowid);run('UPDATE users SET retry=0 WHERE id=?',uid)}
   await mail(u.email,'New job: '+title,`Due ${due}. Confirm receipt at ${PORTAL_URL}`);s.json({ok:1,id:Number(made.lastInsertRowid)})});
 app.post('/api/content',admin,(r,s)=>{const{kind,item={},hidden}=r.body;
@@ -216,7 +238,7 @@ app.post('/api/passkey/register',async(r,s)=>{try{const expectedChallenge=pendin
   const c=v.registrationInfo.credential;run('INSERT INTO passkeys VALUES(?,?,?,?)',c.id,r.u.id,Buffer.from(c.publicKey),c.counter);s.json({ok:1})}catch{fail(s,'Could not save the passkey')}});
 app.post('/api/passkey/remove',(r,s)=>{run('DELETE FROM passkeys WHERE uid=?',r.u.id);s.json({ok:1})});
 app.post('/api/deactivate',admin,(r,s)=>{const id=+r.body.id;
-  if(!run("UPDATE users SET lead=0,role='inactive',pass=NULL,invite=NULL WHERE id=? AND role!='admin'",id).changes)return fail(s,'No such person');
+  if(!run("UPDATE users SET lead=0,hr=0,role='inactive',pass=NULL,invite=NULL WHERE id=? AND role!='admin'",id).changes)return fail(s,'No such person');
   run('DELETE FROM sessions WHERE uid=?',id);run('DELETE FROM passkeys WHERE uid=?',id);run('DELETE FROM push WHERE uid=?',id);run("DELETE FROM events WHERE uid=? AND end>?",id,new Date(Date.now()+108e5).toISOString().slice(0,16));s.json({ok:1})});
 app.post('/api/reassign',admin,async(r,s)=>{const{id,uid}=r.body,u=one("SELECT email FROM users WHERE id=? AND role='worker' AND testing=0",+uid),j=one('SELECT title FROM jobs WHERE id=? AND test=0',id);
   if(!u||!j||!run("UPDATE jobs SET uid=?,status='assigned',assigned_at=? WHERE id=? AND status IN ('assigned','received','started')",+uid,Date.now(),id).changes)return fail(s,'Only unsubmitted jobs can move to an active worker');
@@ -226,7 +248,7 @@ app.post('/api/social',admin,(r,s)=>{const{name,url}=r.body;if(!name||(url&&!/^h
   url?run('INSERT OR REPLACE INTO social VALUES(?,?)',name,url):run('DELETE FROM social WHERE name=?',name);s.json({ok:1})});
 app.post('/api/image',admin,express.raw({type:'application/octet-stream',limit:'8mb'}),(r,s)=>{const ext=String(r.query.name).toLowerCase().match(/\.(png|jpe?g|webp)$/)?.[0];
   if(!ext||!Buffer.isBuffer(r.body))return fail(s,'Upload a PNG, JPG or WebP image');fs.mkdirSync('public-img',{recursive:true});
-  const file=rand()+ext;fs.writeFileSync('public-img/'+file,r.body);s.json({url:(process.env.PUBLIC_API_URL||'http://localhost:4000')+'/img/'+file})});
+  const file=rand()+ext;fs.writeFileSync('public-img/'+file,r.body);s.json({url:'/img/'+file})});
 app.get('/api/push/key',(r,s)=>s.json({key:VAPID_PUBLIC||null}));
 app.post('/api/push',(r,s)=>{const sub=r.body;if(!String(sub?.endpoint).startsWith('https://'))return fail(s,'Bad subscription');run('INSERT OR REPLACE INTO push VALUES(?,?,?)',sub.endpoint,r.u.id,JSON.stringify(sub));s.json({ok:1})});
 app.post('/api/board',(r,s)=>{const{kind,parent=null}=r.body,body=String(r.body.body||'').trim().slice(0,2000),a=r.u.role==='admin';
@@ -290,6 +312,24 @@ app.post('/api/pay-test',admin,async(r,s)=>{
   try{const t=(await (await fetch(BASE+'/oauth/v1/generate?grant_type=client_credentials',{headers:{Authorization:'Basic '+Buffer.from(M.MPESA_KEY+':'+M.MPESA_SECRET).toString('base64')},signal:AbortSignal.timeout(15000)})).json()).access_token;
     const d=await (await fetch(BASE+'/mpesa/b2c/v3/paymentrequest',{method:'POST',signal:AbortSignal.timeout(30000),headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({OriginatorConversationID:crypto.randomUUID(),InitiatorName:String(setting('initiator','')||M.MPESA_INITIATOR),SecurityCredential:M.MPESA_CREDENTIAL,CommandID:setting('command','BusinessPayment'),Amount:10,PartyA:String(setting('shortcode','')||M.MPESA_SHORTCODE),PartyB:phone,Remarks:'Test',QueueTimeOutURL:cb+'timeout',ResultURL:cb+'result',Occassion:'Test'})})).json();
     s.json({message:d.ResponseDescription||d.errorMessage||'No description returned'})}catch{fail(s,'Could not reach the sandbox',502)}});
+app.post('/api/person',admin,(r,s)=>{const b=r.body,str=v=>String(v||'').slice(0,500);
+  if(!run("UPDATE users SET name=?,title=?,skills=?,worktype=?,photo=?,public=? WHERE id=? AND role!='admin'",str(b.name),str(b.title),str(b.skills),str(b.worktype),str(b.photo),b.public?1:0,b.id).changes)return fail(s,'No such person');s.json({ok:1})});
+app.post('/api/job/update',admin,(r,s)=>{const{id,title,details='',due,link=''}=r.body;if(!title||!due||(link&&!/^https?:\/\//.test(link)))return fail(s,'Title and due date required; links start with http');
+  if(!run("UPDATE jobs SET title=?,details=?,due=?,link=? WHERE id=?",title,details,due,link,id).changes)return fail(s,'No such job');s.json({ok:1})});
+app.post('/api/job/delete',admin,(r,s)=>{const j=one('SELECT * FROM jobs WHERE id=?',r.body.id);
+  if(!j||j.paid||j.status==='paying')return fail(s,'Paid jobs are kept for your records');run('DELETE FROM posts WHERE job=?',j.id);run('DELETE FROM jobs WHERE id=?',j.id);s.json({ok:1})});
+app.post('/api/project/change',admin,(r,s)=>{const{name,to=''}=r.body;if(!name)return fail(s,'Choose a project');
+  for(const t of['jobs','docs','client_projects'])run(`UPDATE OR IGNORE ${t} SET project=? WHERE project=?`,String(to).trim(),name);
+  if(!to){run("DELETE FROM docs WHERE project=''");run("DELETE FROM client_projects WHERE project=''")}s.json({ok:1})});
+app.post('/api/lead/approve',async(r,s)=>{const j=one("SELECT * FROM jobs WHERE id=? AND status='submitted'",r.body.id);
+  if(!j||j.uid===r.u.id||!leads(r.u,j.id))return fail(s,'You cannot review this job',403);run('UPDATE jobs SET lead_ok=1 WHERE id=?',j.id);s.json({ok:1});
+  for(const a of q("SELECT email FROM users WHERE role='admin'"))await mail(a.email,`${r.u.name} approved "${j.title}"`,`Ready for your final approval: ${PORTAL_URL}`)});
+app.post('/api/hr/flag',admin,(r,s)=>{run("UPDATE users SET hr=? WHERE id=? AND role='worker'",r.body.hr?1:0,r.body.id);s.json({ok:1})});
+app.post('/api/hr/review',async(r,s)=>{const{id,rec,note='',title='',skills=''}=r.body;
+  if(!(r.u.hr||r.u.role==='admin')||!['recommended','declined'].includes(rec))return fail(s,'Not allowed',403);
+  if(!run("UPDATE users SET rec=?,hr_note=?,title=?,skills=? WHERE id=? AND role='applicant'",rec,String(note).slice(0,600),String(title).slice(0,100),String(skills).slice(0,500),id).changes)return fail(s,'No such application');
+  s.json({ok:1});for(const a of q("SELECT email FROM users WHERE role='admin'"))await mail(a.email,'Application '+rec+' by HR',PORTAL_URL)});
+app.post('/api/hr/reject',admin,(r,s)=>{if(!run("UPDATE users SET role='rejected',invite=NULL WHERE id=? AND role='applicant'",r.body.id).changes)return fail(s,'No such application');s.json({ok:1})});
 app.post('/api/step',async(r,s)=>{const{id,to}=r.body,j=one('SELECT * FROM jobs WHERE id=?',id),a=r.u.role==='admin';
   const from={received:'assigned',started:'received',submitted:'started',approved:'submitted',changes:'submitted',paid:'approved',reset:'paying'}[to];
   const adminStep=['approved','changes','paid','reset'].includes(to);
@@ -301,10 +341,10 @@ app.post('/api/step',async(r,s)=>{const{id,to}=r.body,j=one('SELECT * FROM jobs 
   else run('UPDATE jobs SET status=? WHERE id=?',to==='changes'?'started':to==='reset'?'approved':to,id);
   if(to==='submitted')run("UPDATE jobs SET submitted=date('now','+3 hours') WHERE id=?",id);
   if(to==='approved'){const late=Math.max(0,(Date.parse(j.submitted)-Date.parse(j.due))/864e5);run('UPDATE jobs SET score=? WHERE id=?',Math.max(40,100-late*10-j.revisions*5),id)}
-  if(to==='changes')run('UPDATE jobs SET revisions=revisions+1 WHERE id=?',id);
+  if(to==='changes')run('UPDATE jobs SET revisions=revisions+1,lead_ok=0 WHERE id=?',id);
   const note={submitted:'is ready for review',approved:'was approved',changes:'needs changes',paid:'was marked paid'}[to];
   s.json({ok:1});
-  if(note)for(const u of to==='submitted'?q("SELECT email FROM users WHERE role='admin'"):q('SELECT email FROM users WHERE id=?',j.uid))
+  if(note)for(const u of to==='submitted'?q("SELECT email FROM users WHERE role='admin' OR (role='worker' AND lead=1 AND id!=? AND dept!='' AND dept=(SELECT dept FROM users WHERE id=?))",j.uid,j.uid):q('SELECT email FROM users WHERE id=?',j.uid))
     await mail(u.email,`Job "${j.title}" ${note}`,`Open the portal: ${PORTAL_URL}`)});
 const mine=(r,job)=>!job||r.u.role==='admin'||leads(r.u,job)||!!one('SELECT 1 FROM jobs WHERE id=? AND uid=?',job,r.u.id);
 app.post('/api/post',express.raw({type:'application/octet-stream',limit:'200mb'}),(r,s)=>{const{job=null,kind='report',body='',name}=r.query;

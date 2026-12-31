@@ -1,5 +1,6 @@
 import { PROJECTS, ARTICLES, JOBS, SERVICES, TEAM, SKILLS, STACK } from './data';
 import { T } from './text';
+import { img } from './img';
 const API = import.meta.env.VITE_API_URL || 'http://localhost:4000';
 const json = async (url: string) => (await fetch(url, { signal: AbortSignal.timeout(4000) })).json();
 
@@ -18,6 +19,7 @@ export async function loadContent() {
   document.documentElement.classList.toggle('still', T.animations === 'no');
   for (const { kind, item } of rows) {
     if (!lists[kind] || item.hidden) continue;
+    if (item.image) item.image = img(item.image);
     lists[kind].push(kind === 'skill' || kind === 'stack' ? item.title : { ...blank[kind], date: '', posted: 'New', ...item });
   }
 }

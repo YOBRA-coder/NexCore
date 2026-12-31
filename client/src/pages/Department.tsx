@@ -16,6 +16,7 @@ export function Department({ d, call, load, open }: any) {
       <b>{j.title}</b> · {d.names[j.uid]} · due {j.due} · {j.status}<p>{j.details}</p>
       {posts.filter((p: any) => p.job === j.id).slice().reverse().map((p: any) => <p key={p.id}>{d.names[p.uid]}: {p.body} {p.file && <button onClick={() => open(p)}>Download</button>}</p>)}
       <form onSubmit={send(v => call('/api/post?' + new URLSearchParams({ kind: 'comment', body: v.body, job: String(j.id) }), {}))}><label>Message<input name="body" required style={field} /></label><button>Send</button></form>
+      {j.status === 'submitted' && (j.lead_ok ? <p><b>You approved this. Waiting for admin.</b></p> : j.uid !== d.me.id && <button onClick={() => call('/api/lead/approve', { id: j.id }).then(load).catch(() => {})}>Approve and send to admin</button>)}
       {j.status === 'submitted' && <button onClick={() => call('/api/step', { id: j.id, to: 'changes' }).then(load).catch(() => {})}>Ask for changes</button>}
     </div>)}
   </>;
