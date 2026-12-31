@@ -1,8 +1,8 @@
 const express=require('express'),crypto=require('crypto'),fs=require('fs'),path=require('path');
 const {DatabaseSync}=require('node:sqlite');
-const {ADMIN_EMAIL,ADMIN_PASSWORD,PORTAL_URL='http://localhost:5173/portal',CORS_ORIGIN='http://localhost:5173',RESEND_API_KEY,MAIL_FROM}=process.env;
+const {ADMIN_EMAIL='admin@yobbytech.com',ADMIN_PASSWORD='Admin@2027',PORTAL_URL='https://yobbytech.com/portal',RESEND_API_KEY,MAIL_FROM}=process.env;
 fs.mkdirSync('uploads',{recursive:true});
-const db=new DatabaseSync('yobby.db');
+const db=new DatabaseSync('./data/yobby.db');
 db.exec(`CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT,email TEXT UNIQUE,role TEXT DEFAULT 'applicant',title TEXT DEFAULT '',skills TEXT DEFAULT '',payinfo TEXT DEFAULT '',note TEXT DEFAULT '',pass TEXT,invite TEXT,expires INTEGER);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER,expires INTEGER);
 CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY,uid INTEGER,project TEXT,title TEXT,details TEXT,start TEXT,due TEXT,pay INTEGER,status TEXT DEFAULT 'assigned',submitted TEXT,score INTEGER,paid INTEGER DEFAULT 0);
@@ -69,7 +69,22 @@ const eligible=(u,j)=>{const rating=one('SELECT avg(score) r FROM jobs WHERE uid
 const match=(u,j)=>{const t=` ${j.project} ${j.title} ${j.details} `.toLowerCase();
   return String(u.skills).toLowerCase().split(',').map(x=>x.trim()).filter(x=>x&&new RegExp('(^|[^a-z0-9])'+x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|[^a-z0-9])').test(t)).length};
 app.set('trust proxy','loopback'); // real client IPs behind a local Nginx
-app.use((r,s,n)=>{s.set({'Access-Control-Allow-Origin':CORS_ORIGIN,'Access-Control-Allow-Headers':'Authorization,Content-Type','Access-Control-Allow-Methods':'GET,POST'});r.method==='OPTIONS'?s.sendStatus(204):n()});
+app.use((r, s, n) => {
+  const origin = r.headers.origin || '';
+  if (
+    origin === 'https://yobbytech.com' ||
+    origin.endsWith('.yobbytech.com') ||
+    origin.startsWith('http://localhost')
+  ) {
+    s.set('Access-Control-Allow-Origin', origin);
+    s.set('Vary', 'Origin');
+  }
+  s.set({
+    'Access-Control-Allow-Headers': 'Authorization,Content-Type',
+    'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS'
+  });
+  r.method === 'OPTIONS' ? s.sendStatus(204) : n();
+});
 app.use(express.json());
 const fail=(s,m,c=400)=>s.status(c).json({error:m});
 const hits=new Map();

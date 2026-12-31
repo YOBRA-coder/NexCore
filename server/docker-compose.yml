@@ -1,0 +1,17 @@
+services:
+  my-node-app:
+    build: .
+    container_name: my-node-app
+    restart: unless-stopped
+    volumes:
+      - ./data:/app/data
+    environment:
+      - NODE_ENV=production
+      - PORT=4000
+      - CORS_ORIGIN=https://yobbytech.com,https://yobbytech.com,http://localhost:5173
+    networks:
+      - web_network
+
+networks:
+  web_network:
+    external: true
