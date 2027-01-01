@@ -1,6 +1,6 @@
 const express=require('express'),crypto=require('crypto'),fs=require('fs'),path=require('path');
 const {DatabaseSync}=require('node:sqlite');
-const M2=require('./manage');
+const M2=require('./manage'),X=require('./extra');
 const {ADMIN_EMAIL='admin@yobbytech.com',ADMIN_PASSWORD='Admin@2027',PORTAL_URL='https://yobbytech.com/portal',RESEND_API_KEY,MAIL_FROM}=process.env;
 // Everything that must survive a redeploy lives in data/ (the Docker volume).
 const UPLOADS=path.resolve('data/uploads'),IMAGES=path.resolve('data/public-img');
@@ -48,7 +48,7 @@ for(const c of ["users ADD COLUMN photo TEXT DEFAULT ''",'users ADD COLUMN publi
 for(const c of ['users ADD COLUMN card TEXT','jobs ADD COLUMN lead_ok INTEGER DEFAULT 0'])try{db.exec('ALTER TABLE '+c)}catch{}
 for(const c of ['users ADD COLUMN hr INTEGER DEFAULT 0',"users ADD COLUMN rec TEXT DEFAULT ''","users ADD COLUMN hr_note TEXT DEFAULT ''","reviews ADD COLUMN name TEXT"])try{db.exec('ALTER TABLE '+c)}catch{}
 db.exec('CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,uid INTEGER,action TEXT,target TEXT,at TEXT DEFAULT CURRENT_TIMESTAMP)');
-M2.setup(db);
+M2.setup(db);X.setup(db);
 const q=(s,...a)=>db.prepare(s).all(...a), run=(s,...a)=>db.prepare(s).run(...a), one=(s,...a)=>q(s,...a)[0];
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex'), rand=()=>crypto.randomBytes(24).toString('hex');
 const hash=(p,s=rand())=>s+':'+crypto.scryptSync(p,s,64).toString('hex');
@@ -100,7 +100,7 @@ const match=(u,j)=>{const have=list(u.skills),need=list(j.needs);
   if(need.length)return have.filter(x=>need.includes(x)).length;
   const t=` ${j.type} ${j.project} ${j.title} ${j.details} `.toLowerCase();
   return have.filter(x=>new RegExp('(^|[^a-z0-9])('+x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+(SAME[x]?'|'+SAME[x]:'')+')($|[^a-z0-9])').test(t)).length};
-app.set('trust proxy','loopback'); // real client IPs behind a local Nginx
+app.set('trust proxy',['loopback','linklocal','uniquelocal']); // real client IPs behind Nginx, also when Nginx is another container
 app.use((r, s, n) => {
   const origin = r.headers.origin || '';
   if (
@@ -139,12 +139,12 @@ app.post('/api/enquiry',limit,(r,s)=>{const{name,email,message}=r.body||{};if(!n
 // Visitors stay anonymous: only a salted hash of the IP is kept, to count one vote each.
 run("INSERT OR IGNORE INTO settings VALUES('salt',?)",'s'+rand());
 const likesOf=p=>one('SELECT coalesce(sum(liked),0) n FROM reactions WHERE project=?',p).n;
-app.get('/api/reactions',(r,s)=>s.json(Object.fromEntries(q('SELECT project,sum(liked) likes,avg(nullif(stars,0)) avg FROM reactions GROUP BY project').map(x=>[x.project,x]))));
+app.get('/api/reactions',(r,s)=>s.json(Object.fromEntries(q('SELECT project,sum(liked) likes,avg(nullif(stars,0)) avg,count(nullif(stars,0)) votes FROM reactions GROUP BY project').map(x=>[x.project,x]))));
 const votes=new Map();
 app.post('/api/react',(r,s)=>{const{id,liked,stars}=r.body||{},now=Date.now(),recent=(votes.get(r.ip)||[]).filter(t=>t>now-6e5);
   if(recent.length>60)return fail(s,'Slow down',429);votes.set(r.ip,[...recent,now]);
   if(!one("SELECT 1 FROM content WHERE kind='project' AND id=?",String(id)))return fail(s,'Unknown product');
-  run('INSERT OR REPLACE INTO reactions(project,visitor,liked,stars) VALUES(?,?,?,?)',id,sha(one("SELECT value FROM settings WHERE name='salt'").value+r.ip),liked?1:0,Math.min(5,Math.max(0,Math.round(+stars)||0)));s.json({likes:likesOf(id)})});
+  run('INSERT OR REPLACE INTO reactions(project,visitor,liked,stars) VALUES(?,?,?,?)',id,sha(one("SELECT value FROM settings WHERE name='salt'").value+r.ip),liked?1:0,Math.min(5,Math.max(0,Math.round(+stars)||0)));s.json({likes:likesOf(id),...one('SELECT avg(nullif(stars,0)) avg,count(nullif(stars,0)) votes FROM reactions WHERE project=?',id)})});
 app.get('/api/reviews',(r,s)=>s.json(q("SELECT coalesce(v.name,u.name) name,v.company,v.stars,v.body FROM reviews v LEFT JOIN users u ON u.id=v.uid WHERE v.approved=1")));
 app.get('/api/team',(r,s)=>s.json(q("SELECT id,name,title,rank,dept,lead,photo FROM users WHERE public=1 AND role='worker' ORDER BY lead DESC,name")));
 // Public page behind the QR code on a staff card.
@@ -158,11 +158,13 @@ app.post('/api/feedback',limit,(r,s)=>{const company=String(r.body?.company||'')
   if(!name||!body||!(stars>=1&&stars<=5))return fail(s,'Name, a rating and a few words are required');
   run('INSERT INTO reviews(uid,name,company,stars,body,at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)',-(Date.now()*100+Math.floor(Math.random()*100)),name,company,stars,body);s.json({ok:1});
   for(const a of q("SELECT email FROM users WHERE role='admin'"))mail(a.email,'New feedback waiting for approval',name+': '+body.slice(0,200))});
+const uploadKey=X.publicRoutes(app,{q,run,one,fail,limit,sha,rand});
 app.post('/api/apply',limit,(r,s)=>{const{name,email,note=''}=r.body||{};if(!name||!email)return fail(s,'Name and email required');
-  const e=String(email).trim().toLowerCase().slice(0,200),n=String(note).slice(0,2000),had=one('SELECT id,role FROM users WHERE email=?',e);
+  const e=String(email).trim().toLowerCase().slice(0,200),n=String(note).slice(0,4000),had=one('SELECT id,role FROM users WHERE email=?',e);
   if(!had)run('INSERT INTO users(name,email,note) VALUES(?,?,?)',String(name).slice(0,100),e,n);
   else if(['applicant','rejected'].includes(had.role))run("UPDATE users SET role='applicant',note=substr(?||' | '||note,1,4000),rec='' WHERE id=?",n,had.id);
-  s.json({ok:1});for(const a of q("SELECT email FROM users WHERE role='admin'"))mail(a.email,'New job application',String(name).slice(0,100))});
+  const applicant=one("SELECT id FROM users WHERE email=? AND role='applicant'",e);
+  s.json({ok:1,key:uploadKey(applicant?.id)});for(const a of q("SELECT email FROM users WHERE role='admin'"))mail(a.email,'New job application',String(name).slice(0,100))});
 const session=u=>{const t=rand();run('INSERT INTO sessions VALUES(?,?,?)',sha(t),u,Date.now()+6048e5);return{token:t}};
 app.post('/api/login',limit,(r,s)=>{const u=one('SELECT * FROM users WHERE email=?',String(r.body.email).toLowerCase());
   if(!u||!['admin','worker','client'].includes(u.role)||!check(String(r.body.password),u.pass))return fail(s,'Wrong email or password',401);
@@ -211,7 +213,7 @@ app.use('/api',(r,s,n)=>{if(r.method==='POST'){const action=r.path,b=Buffer.isBu
   s.on('finish',()=>{if(s.statusCode<400)run('INSERT INTO audit(uid,action,target) VALUES(?,?,?)',r.u.id,action,String(target).slice(0,120))})}n()});
 const admin=(r,s,n)=>r.u.role==='admin'?n():fail(s,'Admins only',403);
 const ctx={q,run,one,fail,admin,mail,hash,check,sha,rand,PORTAL_URL,saveImage,removeUpload};
-M2.routes(app,ctx);
+M2.routes(app,ctx);X.routes(app,{q,run,one,fail,admin,rand,REAL,progress});
 const safe="rank,hr,rec,hr_note,card,photo,public,worktype,dept,lead,address,testing,fails,retry,agreed,agreed_at,id,name,email,role,title,skills,payinfo,note";
 // Why a worker cannot see an open job, in plain words.
 const blocked=(u,j)=>{const rating=one('SELECT avg(score) r FROM jobs WHERE uid=?',u.id).r||0,today=new Date(Date.now()+108e5).toISOString().slice(0,10),
@@ -233,7 +235,8 @@ app.get('/api/data',(r,s)=>{run("UPDATE users SET card=lower(hex(randomblob(12))
     const j=q("SELECT uid,status FROM jobs WHERE project=? AND test=0 AND "+REAL,p.name);
     return{...p,members,mine,total:j.length,done:j.filter(x=>['approved','paying','paid'].includes(x.status)).length,
       people:[...new Set([...members.map(m=>m.uid),...j.map(x=>x.uid).filter(Boolean),...(p.lead_uid?[p.lead_uid]:[])])],
-      notes:q('SELECT * FROM project_notes WHERE project_id=? ORDER BY id DESC LIMIT 50',p.id)}});
+      notes:q('SELECT * FROM project_notes WHERE project_id=? ORDER BY id DESC LIMIT 100',p.id).filter(n=>X.canSee(r.u,n)),
+      ...one('SELECT coalesce(sum(liked),0) likes,round(avg(nullif(stars,0)),1) stars,count(nullif(stars,0)) votes FROM reactions WHERE project=?',p.content_id||'')}});
   const allowed=new Set(projects.filter(p=>p.mine).map(p=>p.name));
   const jobs=q(`SELECT * FROM jobs WHERE ${a?REAL:`uid=${me} OR (test=0 AND uid IN (${inDept}))`} ORDER BY due`);
   const jobIds=new Set(jobs.map(j=>j.id));
@@ -243,8 +246,8 @@ app.get('/api/data',(r,s)=>{run("UPDATE users SET card=lower(hex(randomblob(12))
       if(!full)for(const w of workers){if(one('SELECT 1 FROM jobs WHERE grp=? AND uid=?',j.id,w.id))continue;const b=blocked(w,j);b?(why[b]||=[]).push(w.name):see++}return{...j,see,why,taken,full}})
     :r.u.testing?[]:q('SELECT * FROM jobs WHERE uid IS NULL').map(j=>({...j,match:match(r.u,j),taken:takenBy(j)})).filter(j=>hasRoom(r.u,j)&&eligible(r.u,j)).sort((x,y)=>y.match-x.match);
   const openIds=new Set(open.map(j=>j.id));
-  // Briefs of open jobs can be previewed before claiming.
-  const posts=q('SELECT * FROM posts ORDER BY id DESC LIMIT 2000').filter(p=>a||p.uid===me||p.job&&(jobIds.has(p.job)||p.kind==='brief'&&openIds.has(p.job)));
+  // Briefs and announcements on open jobs can be read before claiming.
+  const posts=q('SELECT * FROM posts ORDER BY id DESC LIMIT 2000').filter(p=>X.canSee(r.u,p)&&(a||p.uid===me||p.to_uid===me||p.job&&(jobIds.has(p.job)||openIds.has(p.job))));
   const mineRow="(SELECT id FROM board WHERE uid="+me+")";
   const board=q(`SELECT * FROM board${a?'':` WHERE kind='chat' OR uid=${me} OR (kind='challenge' AND parent IS NULL) OR (kind='ticket' AND (parent IN ${mineRow} OR uid IN (${inDept}) OR parent IN (SELECT id FROM board WHERE uid IN (${inDept}))))`} ORDER BY id DESC LIMIT 400`);
   const since=new Date(Date.now()-90*864e5).toISOString().slice(0,16);
@@ -254,7 +257,7 @@ app.get('/api/data',(r,s)=>{run("UPDATE users SET card=lower(hex(randomblob(12))
   s.json({today,agreementVersion:one('SELECT max(id) v FROM agreement').v,me:users.find(u=>u.id===me),users,team,names,jobs,posts,log,open,board,events,plans,projects,
     departments:q('SELECT * FROM departments ORDER BY name'),lists:M2.listsOf({one}),
     docs:q('SELECT * FROM docs ORDER BY id DESC').filter(x=>a||allowed.has(x.project)),
-    applications:a||r.u.hr?q("SELECT id,name,email,note,title,skills,rec,hr_note FROM users WHERE role='applicant' ORDER BY id DESC"):null,
+    applications:a||r.u.hr?q("SELECT id,name,email,note,title,skills,rec,hr_note FROM users WHERE role='applicant' ORDER BY id DESC").map(u=>({...u,files:q('SELECT id,name,at FROM app_files WHERE uid=? ORDER BY id DESC',u.id)})):null,
     audit:a?q('SELECT a.id,a.action,a.target,a.at,u.name FROM audit a LEFT JOIN users u ON u.id=a.uid ORDER BY a.id DESC LIMIT 1000'):[],
     reviews:a?q('SELECT v.uid,v.stars,v.body,v.approved,v.company,v.at,coalesce(v.name,u.name) name FROM reviews v LEFT JOIN users u ON u.id=v.uid ORDER BY v.approved,v.at DESC'):[],
     enquiries:a?q('SELECT * FROM enquiries ORDER BY done,id DESC LIMIT 300'):[],messages:a?q('SELECT * FROM messages ORDER BY id'):[],
@@ -495,14 +498,24 @@ app.post('/api/step',async(r,s)=>{const{id,to}=r.body,j=one('SELECT * FROM jobs 
   if(note)for(const u of to==='submitted'?q("SELECT email FROM users WHERE role='admin' OR (role='worker' AND lead=1 AND id!=? AND dept!='' AND dept=(SELECT dept FROM users WHERE id=?))",j.uid,j.uid):q('SELECT email FROM users WHERE id=?',j.uid))
     await mail(u.email,`Job "${j.title}" ${note}`,`Open the portal: ${PORTAL_URL}`)});
 const mine=(r,job)=>!job||r.u.role==='admin'||leads(r.u,job)||!!one('SELECT 1 FROM jobs WHERE id=? AND uid=?',job,r.u.id);
+const openJob=(u,id)=>{const j=u.role==='worker'&&!u.testing&&one('SELECT * FROM jobs WHERE id=? AND uid IS NULL',id);return!!j&&hasRoom(u,j)&&eligible(u,j)};
+// Who may be written to on a job: its worker, their lead, admins, and anyone who has asked there.
+const canReceive=(job,id)=>{const u=one('SELECT * FROM users WHERE id=?',id);return!!u&&(u.role==='admin'||!job||leads(u,job)||!!one('SELECT 1 FROM jobs WHERE id=? AND uid=?',job,u.id)||!!one('SELECT 1 FROM posts WHERE job=? AND uid=?',job,u.id))};
 app.post('/api/post',express.raw({type:'application/octet-stream',limit:'200mb'}),(r,s)=>{const{job=null,kind='report',body='',name}=r.query;
-  if(!mine(r,job))return fail(s,'Not your job',403);let file=null;
+  const a=r.u.role==='admin',asking=kind==='comment'&&job&&!mine(r,job)&&openJob(r.u,job);
+  if(!mine(r,job)&&!asking)return fail(s,'Not your job',403);let file=null,to=kind==='comment'&&job?Number(r.query.to)||null:null;
+  if(asking)to=one("SELECT id FROM users WHERE role='admin'").id; // a question before claiming stays private
+  else if(to&&!canReceive(job,to))return fail(s,'That person is not on this job');
   if(Buffer.isBuffer(r.body)&&name){file=Date.now()+'-'+path.basename(String(name)).replace(/[^\w.-]/g,'_');fs.writeFileSync(path.join(UPLOADS,file),r.body)}
-  run('INSERT INTO posts(uid,job,kind,body,file) VALUES(?,?,?,?,?)',r.u.id,job,kind,body,file);s.json({ok:1});
-  if(kind==='brief'&&job&&r.u.role==='admin')for(const c of q('SELECT id FROM jobs WHERE grp=? AND uid IS NOT NULL AND id!=? AND EXISTS(SELECT 1 FROM jobs t WHERE t.id=? AND t.uid IS NULL)',job,job,job))run('INSERT INTO posts(uid,job,kind,body,file) VALUES(?,?,?,?,?)',r.u.id,c.id,kind,body,file);
-  if(kind==='comment'&&job)for(const u of r.u.role==='admin'?q('SELECT u.email FROM users u JOIN jobs j ON j.uid=u.id WHERE j.id=?',job):q("SELECT email FROM users WHERE role='admin'"))mail(u.email,'New message on job '+job,`${body}\n${PORTAL_URL}`)});
+  const add=id=>run('INSERT INTO posts(uid,job,kind,body,file,to_uid) VALUES(?,?,?,?,?,?)',r.u.id,id,kind,body,file,to);add(job);
+  const group=a&&job&&!to&&(kind==='brief'||r.query.all)?q('SELECT j.id,j.uid FROM jobs j JOIN jobs me ON me.id=? WHERE j.id!=me.id AND j.uid IS NOT NULL AND j.grp=me.grp',job):[];
+  // a brief reaches copies of a listing; "everyone on this job" reaches every person in the group
+  if(kind!=='brief'||one('SELECT 1 FROM jobs WHERE id=? AND uid IS NULL',job))for(const c of group)add(c.id);
+  s.json({ok:1});
+  if(kind==='comment'&&job){const who=to?q('SELECT email FROM users WHERE id=?',to):a?q('SELECT DISTINCT u.email FROM users u JOIN jobs j ON j.uid=u.id WHERE j.id IN ('+[Number(job),...group.map(x=>x.id)].map(Number).join(',')+')'):q("SELECT email FROM users WHERE role='admin'");
+    for(const u of who)mail(u.email,'New message on job '+job,`${body}\n${PORTAL_URL}`)}});
 app.get('/api/file/:id',(r,s)=>{const p=one('SELECT * FROM posts WHERE id=?',r.params.id);
-  p?.file&&(r.u.role==='admin'||p.uid===r.u.id||(p.job&&mine(r,p.job))||(p.kind==='brief'&&r.u.role==='worker'&&!r.u.testing&&(j=>j&&hasRoom(r.u,j)&&eligible(r.u,j))(one('SELECT * FROM jobs WHERE id=? AND uid IS NULL',p.job))))?s.download(path.resolve(UPLOADS,p.file)):fail(s,'Not found',404)});
+  p?.file&&X.canSee(r.u,p)&&(r.u.role==='admin'||p.uid===r.u.id||(p.job&&mine(r,p.job))||(p.kind==='brief'&&r.u.role==='worker'&&!r.u.testing&&(j=>j&&hasRoom(r.u,j)&&eligible(r.u,j))(one('SELECT * FROM jobs WHERE id=? AND uid IS NULL',p.job))))?s.download(path.resolve(UPLOADS,p.file)):fail(s,'Not found',404)});
 // Hourly reminders, 07:00-19:00 Nairobi time, once a day per job and type.
 async function remind(){
   const now=new Date(Date.now()+108e5),today=now.toISOString().slice(0,10),hour=now.getUTCHours();

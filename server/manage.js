@@ -120,7 +120,7 @@ function routes(app,ctx){
     if(one("SELECT 1 FROM jobs WHERE uid=? AND (paid=1 OR status='paying')",u.id))return fail(s,'They have payment records. Deactivate instead, so the records stay.');
     if(one("SELECT 1 FROM jobs WHERE uid=? AND test=0 AND status!='failed'",u.id))return fail(s,'Move or delete their jobs first, then delete them');
     run('DELETE FROM posts WHERE job IN (SELECT id FROM jobs WHERE uid=?)',u.id);
-    for(const t of ['jobs','sessions','passkeys','push','events','project_members','client_projects','messages','reviews','signatures'])run(`DELETE FROM ${t} WHERE uid=?`,u.id);
+    for(const t of ['jobs','sessions','passkeys','push','events','project_members','client_projects','messages','reviews','signatures','app_files'])run(`DELETE FROM ${t} WHERE uid=?`,u.id);
     run('UPDATE projects SET lead_uid=NULL WHERE lead_uid=?',u.id);run('DELETE FROM users WHERE id=?',u.id);s.json({ok:1})});
   const autoTest=(u,days=3)=>{if(one("SELECT 1 FROM jobs WHERE uid=? AND test=1 AND status IN ('assigned','received','started','submitted')",u.id))return null;
     const[title,details]=testFor(u.skills),today=new Date(Date.now()+108e5).toISOString().slice(0,10),due=new Date(Date.now()+108e5+days*864e5).toISOString().slice(0,10);
@@ -161,13 +161,16 @@ function routes(app,ctx){
       run(`DELETE FROM posts WHERE job IN (${gone})`,p.name);run("DELETE FROM jobs WHERE project=? AND paid=0 AND status!='paying'",p.name)}
     run("UPDATE jobs SET project='' WHERE project=?",p.name);run("UPDATE events SET project='' WHERE project=?",p.name);
     for(const t of ['docs','client_projects'])run(`DELETE FROM ${t} WHERE project=?`,p.name);
-    for(const t of ['project_members','project_notes'])run(`DELETE FROM ${t} WHERE project_id=?`,p.id);
+    for(const t of ['project_members','project_notes','hits','checks','metrics'])run(`DELETE FROM ${t} WHERE project_id=?`,p.id);
     if(p.content_id&&r.body.hideOnSite){const c=one("SELECT data FROM content WHERE kind='project' AND id=?",p.content_id);
       if(c)run("UPDATE content SET data=? WHERE kind='project' AND id=?",JSON.stringify({...JSON.parse(c.data),hidden:true}),p.content_id)}
     run('DELETE FROM projects WHERE id=?',p.id);s.json({ok:1})});
   app.post('/api/project/note',(r,s)=>{const p=one('SELECT * FROM projects WHERE id=?',r.body.id),body=S(r.body.body,4000);
     if(!p||!body)return fail(s,'Write something first');if(!involved(r.u,p))return fail(s,'Only people on this project can post updates',403);
-    run('INSERT INTO project_notes(project_id,uid,body) VALUES(?,?,?)',p.id,r.u.id,body);s.json({ok:1})});
+    const to=Number(r.body.to)||null,them=to&&one('SELECT * FROM users WHERE id=?',to);
+    if(to&&!(them&&involved(them,p)))return fail(s,'That person is not on this project');
+    run('INSERT INTO project_notes(project_id,uid,body,to_uid) VALUES(?,?,?,?)',p.id,r.u.id,body,to);s.json({ok:1});
+    if(them)ctx.mail(them.email,'A message for you on '+p.name,`${body}\n${ctx.PORTAL_URL}`)});
   app.post('/api/project/note/delete',(r,s)=>{const n=one('SELECT * FROM project_notes WHERE id=?',r.body.id);
     if(!n||!isAdmin(r.u)&&n.uid!==r.u.id)return fail(s,'Not allowed',403);run('DELETE FROM project_notes WHERE id=?',n.id);s.json({ok:1})});
   app.post('/api/doc/delete',admin,(r,s)=>{const d=one('SELECT * FROM docs WHERE id=?',r.body.id);if(!d)return fail(s,'No such file');
@@ -216,7 +219,7 @@ function routes(app,ctx){
     run('UPDATE reviews SET body=?,stars=?,name=?,company=? WHERE uid=?',S(body,600),stars,S(name,80)||null,S(r.body.company,80),uid);s.json({ok:1})});
   app.post('/api/review/delete',admin,(r,s)=>{run('DELETE FROM reviews WHERE uid=?',r.body.uid);s.json({ok:1})});
   app.post('/api/enquiry/delete',admin,(r,s)=>{run('DELETE FROM enquiries WHERE id=?',r.body.id);s.json({ok:1})});
-  app.post('/api/application/delete',admin,(r,s)=>{if(!run("DELETE FROM users WHERE id=? AND role IN ('applicant','rejected')",r.body.id).changes)return fail(s,'No such application');s.json({ok:1})});
+  app.post('/api/application/delete',admin,(r,s)=>{if(!run("DELETE FROM users WHERE id=? AND role IN ('applicant','rejected')",r.body.id).changes)return fail(s,'No such application');run('DELETE FROM app_files WHERE uid=?',r.body.id);s.json({ok:1})});
   app.post('/api/board/delete',admin,(r,s)=>{run('DELETE FROM board WHERE id=? OR parent=?',r.body.id,r.body.id);s.json({ok:1})});
 }
 

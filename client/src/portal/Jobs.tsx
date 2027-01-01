@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus, CalendarDays, User, Trash2, Pencil, Check, RotateCcw, Send, MapPin, List, Columns3, Search, Wallet, Globe, Users } from 'lucide-react';
 import { call } from './api';
 import { SKILLS } from '../utils/data';
-import { usePortal, Head, Empty, Badge, Avatar, Modal, Tabs, Pick, LinkList, FileChip, ActionForm, ask, form, toast, day, time, money } from './ui';
+import { usePortal, Head, Empty, Badge, Avatar, Modal, Tabs, Pick, LinkList, FileChip, ActionForm, ask, form, toast, day, time, money, Talk } from './ui';
 
 export const FINISHED = ['approved', 'paying', 'paid', 'failed'];
 export const overdue = (j: any, today: string) => j.due < today && ![...FINISHED, 'submitted'].includes(j.status);
@@ -223,9 +223,11 @@ export function JobDrawer({ id, onClose }: { id: number; onClose: () => void }) 
     {(admin || !!me.lead) && group.length > 1 && <><h3>Everyone on this job ({group.length})</h3>{group.map((x: any) => <button type="button" className="line" key={x.id} aria-current={x.id === j.id} onClick={() => go('jobs', x.id)}>
       <span>{who(x.uid)}{x.id === j.id ? ' (showing)' : ''}</span><span className="row"><small>{x.score != null ? `${Math.round(x.score)} / 100` : 'not rated'}</small><Badge text={x.status} /></span></button>)}</>}
 
-    {j.uid && <><h3>Messages</h3>
-      {talk.map((p: any) => <div className={'msg' + (p.uid === me.id ? ' mine' : '')} key={p.id}><small>{who(p.uid) || 'Admin'} · {time(p.at)}</small>{p.body.startsWith('My location: https://maps.google.com/?q=') ? <a href={p.body.slice(13)} target="_blank" rel="noreferrer">Location check-in</a> : <p>{p.body}</p>}{p.file && <FileChip path={`/api/file/${p.id}`} name={p.file} />}</div>)}
-      <ActionForm className="inline" onSubmit={v => call('/api/post?' + new URLSearchParams({ kind: 'comment', body: v.body, job: String(j.id) }), {})}><input name="body" required placeholder="Ask or reply" aria-label="Message" /><button aria-label="Send"><Send size={15} /></button></ActionForm></>}
+    {!j.test && <><h3>{j.uid ? 'Messages' : 'Questions and announcements'}</h3>
+      <Talk items={talk} group={admin && j.uid ? group.length : 0} empty={!j.uid && !admin ? 'Ask a question before claiming. Only the admin sees it.' : undefined}
+        people={[...d.team.filter((u: any) => u.role === 'admin' || u.id === j.uid || (u.lead && u.dept === d.team.find((x: any) => x.id === j.uid)?.dept) || talk.some((m: any) => m.uid === u.id))].filter((u: any) => admin || j.uid || u.role === 'admin')}
+        onSend={(body, to) => call('/api/post?' + new URLSearchParams({ kind: 'comment', body, job: String(j.id), ...(to === 'all' ? { all: '1' } : to ? { to } : {}) }), {})}
+        extra={m => m.file && <FileChip path={`/api/file/${m.id}`} name={m.file} />} /></>}
 
     {log.length > 0 && <><h3>History</h3><ul className="timeline">{log.map((x: any) => <li key={x.id}><b>{who(x.uid) || 'Admin'}</b> {x.what}<small>{time(x.at)}</small></li>)}</ul></>}
 

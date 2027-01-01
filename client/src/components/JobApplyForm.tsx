@@ -17,41 +17,38 @@ const submit = async (e: any) => {
   const formElement = e.target;
   const formData = new FormData(formElement);
 
-  // 1. Grab the raw resume file
-  const rawResumeFile = formData.get("resume") as File;
-
-  if (rawResumeFile && rawResumeFile.size > 0) {
-    // 2. Stream asset to Cloudinary
-    const cloudResumeUrl = await uploadFileToCloud(rawResumeFile);
-    
-    if (cloudResumeUrl) {
-      // 3. Document URL is saved as a safe text pointer inside your notification emails
-      formData.append("Resume Link", cloudResumeUrl);
-    }
-  }
-
-  // 4. CRITICAL: Purge binary tracking fields before dispatching to Web3Forms API
+  const file = formData.get("resume") as File;
   formData.delete("resume");
-
-  formData.append("access_key", "b488cb22-e436-419f-8e87-4192024a5c0c");
-  formData.append("subject", `Job Application — ${job.title}`);
+  if (file && file.size > 8 * 1024 * 1024) { setErrorMessage("The CV is larger than 8 MB. Please attach a smaller file."); setLoading(false); return; }
+  const API = import.meta.env.VITE_API_URL || "http://localhost:4000";
+  const v = Object.fromEntries(formData) as Record<string, string>;
 
   try {
-    const res = await fetch("https://api.web3forms.com/submit", {
-      method: "POST",
-      body: formData,
-    });
-    
-    const data = await res.json();
-    const fd = Object.fromEntries(formData) as Record<string, string>;
-    fetch((import.meta.env.VITE_API_URL || "http://localhost:4000") + "/api/apply", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: fd.name || fd["Full Name"], email: fd.email || fd.Email, note: `${job.title} ${fd["Resume Link"] || ""}` }) }).catch(() => {});
-    
-    if (data.success) {
+    const cloud = file && file.size > 0 ? await uploadFileToCloud(file) : null;
+    if (cloud) formData.append("Resume Link", cloud);
+
+    // 1. Save on our own server: the application, then the CV itself.
+    let saved = false, stored = !(file && file.size > 0);
+    try {
+      const res = await fetch(API + "/api/apply", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: v.name, email: v.email, note: [`Applied for: ${job.title}`, v.phone && `Phone: ${v.phone}`, v.portfolio && `Portfolio: ${v.portfolio}`, v.message, cloud && `Cloudinary copy: ${cloud}`].filter(Boolean).join("\n") }) });
+      if (res.ok) {
+        saved = true;
+        const { key } = await res.json();
+        if (!stored) stored = (await fetch(`${API}/api/apply/file?` + new URLSearchParams({ key, name: file.name }), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file })).ok;
+      }
+    } catch { /* the email below still carries the application */ }
+
+    // 2. Email a notification too.
+    formData.append("access_key", "b488cb22-e436-419f-8e87-4192024a5c0c");
+    formData.append("subject", `Job Application — ${job.title}`);
+    const mailed = await fetch("https://api.web3forms.com/submit", { method: "POST", body: formData }).then(r => r.json()).then(r => !!r.success).catch(() => false);
+
+    if (!saved && !mailed) setErrorMessage("Your application could not be sent. Please try again.");
+    else if (!stored && !cloud) setErrorMessage("Your details were sent but the CV was not. Please attach a PDF or Word file and send again.");
+    else {
       setSent(true);
       setTimeout(() => formElement.reset(), 500);
-    } else {
-      setErrorMessage(data.message || "Something went wrong. Please try again.");
     }
   } catch (err) {
     console.error(err);
@@ -117,7 +114,7 @@ const submit = async (e: any) => {
           <div className="upload">
             <label>Attach Resume / CV</label>
             <input type="file" name="resume" accept=".pdf,.doc,.docx" />
-            <small>PDF or Word document</small>
+            <small>PDF or Word document, up to 8 MB</small>
           </div>
 
           {errorMessage && (

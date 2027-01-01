@@ -1,7 +1,7 @@
 // Shared building blocks of the portal.
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { CheckCircle2, AlertTriangle, X, ExternalLink, Download, FileText, Image as ImageIcon, Link2, Paperclip, Star, Inbox } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, X, ExternalLink, Download, FileText, Image as ImageIcon, Link2, Paperclip, Star, Inbox, Send } from 'lucide-react';
 import { img } from '../utils/img';
 import { call, download, fetchBlob, progressStore } from './api';
 
@@ -139,6 +139,33 @@ export function FileChip({ path, name }: { path: string; name: string }) {
   </>;
 }
 const TYPES_BY_MIME = new Set(Object.values(TYPES));
+
+/* ---------- a conversation where a message can go to everyone or one person ---------- */
+export function Talk({ items, people, onSend, group = 0, empty, extra }: { items: any[]; people: { id: number; name: string }[]; onSend: (body: string, to: string) => Promise<any>; group?: number; empty?: string; extra?: (m: any) => ReactNode }) {
+  const { me, who, run } = usePortal();
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const others = people.filter((p, i) => p.id !== me.id && people.findIndex(x => x.id === p.id) === i);
+  const chosen = to === 'all' || others.some(p => String(p.id) === to) ? to : '';
+  return <>
+    {items.map(m => <div className={'msg' + (m.uid === me.id ? ' mine' : '') + (m.to_uid ? ' private' : '')} key={m.id}>
+      <small>{who(m.uid) || 'Admin'}{m.to_uid ? ` → ${m.to_uid === me.id ? 'you' : who(m.to_uid)} (private)` : ''} · {time(m.at)}
+        {m.uid !== me.id && others.some(p => p.id === m.uid) && <button type="button" className="link" onClick={() => setTo(String(m.uid))}>reply</button>}</small>
+      {m.body.startsWith('My location: https://maps.google.com/?q=') ? <a href={m.body.slice(13)} target="_blank" rel="noreferrer">Location check-in</a> : <p>{m.body}</p>}
+      {extra?.(m)}</div>)}
+    {!items.length && empty && <p className="muted">{empty}</p>}
+    <form className="talk" onSubmit={async e => {
+      e.preventDefault(); const f = e.currentTarget, body = String(new FormData(f).get('body')); setBusy(true);
+      if (await run(() => onSend(body, chosen))) f.reset();
+      setBusy(false);
+    }}>
+      {others.length > 0 && <select value={chosen} onChange={e => setTo(e.target.value)} aria-label="Send to">
+        <option value="">To: everyone here</option>{group > 1 && <option value="all">To: all {group} people on this job</option>}{others.map(p => <option key={p.id} value={p.id}>Only {p.name}</option>)}</select>}
+      <input name="body" required placeholder={chosen && chosen !== 'all' ? 'Private message' : 'Write a message'} aria-label="Message" />
+      <button disabled={busy} aria-label="Send"><Send size={15} /></button>
+    </form>
+  </>;
+}
 
 /* ---------- a form that posts, reloads and reports ---------- */
 export function ActionForm({ onSubmit, children, done, reset = true, className = '' }: { onSubmit: (v: any, fd: FormData) => Promise<any>; children: ReactNode; done?: string; reset?: boolean; className?: string }) {

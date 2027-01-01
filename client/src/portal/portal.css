@@ -202,3 +202,9 @@ html .yp select option { background:var(--card); color:var(--text) }
 }
 @media (prefers-reduced-motion:reduce) { .yp *, .yp *::before { animation:none !important; transition:none !important } }
 .yp .client h2 { margin:18px 0 8px }
+.yp form.talk { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px }
+.yp form.talk select { width:auto; max-width:100% } .yp form.talk input { flex:1; min-width:150px; width:auto }
+.yp .msg.private { border-left:3px solid #f5a623 }
+.yp .spark { display:flex; align-items:flex-end; gap:3px; height:52px; margin:8px 0 }
+.yp .spark span { flex:1; height:100%; display:flex; align-items:flex-end } .yp .spark i { display:block; width:100%; background:var(--brand); border-radius:3px 3px 0 0 }
+.yp .code { margin:6px 0 14px } .yp .code pre { white-space:pre-wrap; word-break:break-all; background:var(--bg0); border:1px solid var(--line); border-radius:9px; padding:10px; font-size:12px; margin:0 0 6px; user-select:all }

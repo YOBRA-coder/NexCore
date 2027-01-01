@@ -15,7 +15,7 @@ export function PCard({
 }) {
   type ViewMode = "live" | "beta" | "dev";
   const mode: ViewMode = project.status || "live";
-  const { liked, likes, rating, toggleLike, rate } = useProjectEngagement(project.id, project.baseLikes ?? 12);
+  const { liked, likes, rating, avg, votes, toggleLike, rate } = useProjectEngagement(project.id, project.baseLikes ?? 12);
 
   return (
     <motion.div
@@ -110,7 +110,7 @@ export function PCard({
               <Star size={14} fill={n <= rating ? project.accent : "none"} color={n <= rating ? project.accent : "var(--t3)"} />
             </button>
           ))}
-          {rating > 0 && <span className="rate-note">You rated {rating}/5</span>}
+          {(votes > 0 || rating > 0) && <span className="rate-note">{votes > 0 && `${Number(avg).toFixed(1)} from ${votes}`}{votes > 0 && rating > 0 && " · "}{rating > 0 && `you: ${rating}/5`}</span>}
         </div>
       </div>
     </motion.div>

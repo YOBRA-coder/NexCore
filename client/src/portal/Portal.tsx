@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './portal.css';
 import { startAuthentication } from '@simplewebauthn/browser';
-import { LayoutDashboard, Briefcase, FolderKanban, CalendarDays, Users, Building2, UserCog, FileUser, MessagesSquare, Wallet, IdCard, BarChart3, Globe, Settings as Cog, User, LogOut, RefreshCw, Menu, X, Bell, Fingerprint, Eye, EyeOff } from 'lucide-react';
+import { LayoutDashboard, Briefcase, FolderKanban, CalendarDays, Users, Building2, UserCog, FileUser, MessagesSquare, Wallet, IdCard, BarChart3, Globe, Settings as Cog, User, LogOut, RefreshCw, Menu, X, Bell, Fingerprint, Eye, EyeOff, Activity } from 'lucide-react';
 import { call, token as saved } from './api';
 import { PortalContext, Feedback, Avatar, Badge, toast } from './ui';
 import type { Portal as Ctx } from './ui';
@@ -9,6 +9,7 @@ import { Overview, Me } from './Home';
 import { Jobs, JobDrawer, overdue } from './Jobs';
 import { People, Applications } from './People';
 import { Projects } from './Projects';
+import { Command } from './Command';
 import { Schedule } from './Schedule';
 import { Team, Departments } from './Team';
 import { Payouts, Cards } from './Finance';
@@ -164,14 +165,14 @@ export function Portal() {
   } as Record<string, number>;
   type Item = [string, string, typeof Users];
   const groups: [string, Item[]][] = [
-    ['Work', [['home', 'Overview', LayoutDashboard], ['jobs', 'Jobs', Briefcase], ['projects', 'Projects', FolderKanban], ['schedule', 'Schedule', CalendarDays]]],
+    ['Work', [['home', 'Overview', LayoutDashboard], ['jobs', 'Jobs', Briefcase], ['projects', 'Projects', FolderKanban], ['command', 'Command Center', Activity], ['schedule', 'Schedule', CalendarDays]]],
     ['People', [...(admin ? [['people', 'People', UserCog] as Item] : []), ...(!admin && d.applications ? [['applications', 'Applications', FileUser] as Item] : []), ['team', 'Team', Users], ['departments', admin ? 'Departments' : 'My department', Building2]]],
     ...(admin ? [['Business', [['clients', 'Clients and feedback', MessagesSquare], ['payouts', 'Payouts', Wallet], ['cards', 'Staff cards', IdCard], ['website', 'Website', Globe]]] as [string, Item[]]] : []),
     ['Account', [['reports', 'Reports', BarChart3], ...(admin ? [] : [['me', 'My profile', User] as Item]), ['settings', 'Settings', Cog]]],
   ];
   const allowed = groups.flatMap(g => g[1].map(x => x[0]));
   const view = allowed.includes(nav.view) ? nav.view : 'home';
-  const Page = ({ home: Overview, jobs: Jobs, projects: Projects, schedule: Schedule, people: People, applications: Applications, team: Team, departments: Departments, clients: Clients, payouts: Payouts, cards: Cards, website: Website, reports: Reports, me: Me, settings: Settings } as Record<string, () => any>)[view];
+  const Page = ({ home: Overview, jobs: Jobs, projects: Projects, command: Command, schedule: Schedule, people: People, applications: Applications, team: Team, departments: Departments, clients: Clients, payouts: Payouts, cards: Cards, website: Website, reports: Reports, me: Me, settings: Settings } as Record<string, () => any>)[view];
   const Badges = ({ k }: { k: string }) => count[k] ? <em aria-label={`${count[k]} waiting`}>{count[k] > 99 ? '99+' : count[k]}</em> : null;
   const bottom: Item[] = [['home', 'Home', LayoutDashboard], ['jobs', 'Jobs', Briefcase], ['projects', 'Projects', FolderKanban], ['schedule', 'Schedule', CalendarDays]];
   const total = allowed.filter(k => !bottom.some(b => b[0] === k)).reduce((n, k) => n + (count[k] || 0), 0);

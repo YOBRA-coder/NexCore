@@ -1,8 +1,7 @@
 import {Nav} from './components/Nav';
 import {Footer} from './components/Footer';
 import { G } from "./utils/Global";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
-import {Dashboard} from './pages/Dashboard';
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Articles } from "./pages/Articles";
 import {Home}  from "./pages/Home";
 import { Services } from "./pages/Services";
@@ -103,7 +102,7 @@ export default function App() {
           <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/portal" element={<Portal />} />
           <Route path="/" element={<Home />} />
-          <Route path="/dashboard" element={['admin', 'worker'].includes(sessionStorage.getItem('yrole') || '') && sessionStorage.getItem('yt') ? <Dashboard /> : <Portal />} />
+          <Route path="/dashboard" element={sessionStorage.getItem('yt') ? <Navigate to={{ pathname: '/portal', hash: '#/command' }} replace /> : <Portal />} />
           <Route path="/services" element={<Services />} />
           <Route path="/products" element={<Products />} />
           <Route path="/articles" element={<Articles />} />

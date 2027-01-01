@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Plus, Pencil, Trash2, Send, Search, FolderKanban, CalendarDays } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, FolderKanban, CalendarDays, Heart, Star, Activity } from 'lucide-react';
 import { call, uploadImage } from './api';
-import { usePortal, Head, Empty, Badge, Avatar, Modal, Tabs, LinkList, FileChip, Meter, ActionForm, ask, toast, day, time } from './ui';
+import { usePortal, Head, Empty, Badge, Avatar, Modal, Tabs, LinkList, FileChip, Meter, ActionForm, ask, toast, day, time, Talk } from './ui';
 import { JobCard, JobForm } from './Jobs';
 import { img } from '../utils/img';
 
@@ -78,6 +78,8 @@ function ProjectDrawer({ p, onClose }: { p: any; onClose: () => void }) {
     <dl className="facts"><div><dt>Lead</dt><dd>{who(p.lead_uid) || '—'}</dd></div><div><dt>Department</dt><dd>{p.dept || '—'}</dd></div><div><dt>Start</dt><dd>{day(p.start) || '—'}</dd></div><div><dt>Deadline</dt><dd>{day(p.due) || '—'}</dd></div></dl>
     <Meter value={p.done} max={p.total} label={p.total ? `${p.done} of ${p.total} jobs done` : 'No jobs yet'} />
     <LinkList text={p.links} />
+    {!!p.content_id && <div className="row wrap muted"><span><Heart size={13} /> {p.likes} like{p.likes === 1 ? '' : 's'}</span><span><Star size={13} /> {p.votes ? `${p.stars} from ${p.votes} rating${p.votes === 1 ? '' : 's'}` : 'No ratings yet'}</span></div>}
+    <div className="actions"><button type="button" className="ghost" onClick={() => go('command', p.id)}><Activity size={15} />Traffic and status</button></div>
     {run_ && <div className="actions"><button className="ghost" onClick={() => setEdit(true)}><Pencil size={15} />Edit project and people</button>{admin && <button className="ghost" onClick={() => setJob(true)}><Plus size={15} />Add job</button>}{admin && <button className="danger" onClick={remove}><Trash2 size={15} />Delete</button>}</div>}
     {myRoles.length > 0 && <div className="note"><b>Your part:</b> {myRoles.map((m: any) => [m.role, m.task].filter(Boolean).join(' – ')).join('; ')}</div>}
 
@@ -97,10 +99,13 @@ function ProjectDrawer({ p, onClose }: { p: any; onClose: () => void }) {
       {admin && <ActionForm className="box" done="Added" onSubmit={(v, fd) => { const f = fd.get('file') as File; return call('/api/doc?' + new URLSearchParams({ project: p.name, title: v.title, url: v.url, ...(f?.size ? { name: f.name } : {}) }), f?.size ? undefined : {}, f?.size ? f : undefined); }}>
         <div className="grid2"><label>Title<input name="title" required /></label><label>Link<input name="url" type="url" placeholder="https://…" /></label></div><label>Or a file<input name="file" type="file" /></label><button>Add document</button></ActionForm>}</>}
 
-    <h3>Updates: what was done and how it went</h3>
+    <h3>Updates and messages</h3>
     {p.outcome && <p className="pre box"><b>Outcome</b><br />{p.outcome}</p>}
-    {(p.mine || me.lead && me.dept === p.dept) ? <ActionForm className="inline" done="Update posted" onSubmit={v => call('/api/project/note', { id: p.id, body: v.body })}><input name="body" required placeholder="What did you do or learn?" aria-label="Project update" /><button aria-label="Post"><Send size={15} /></button></ActionForm> : <p className="muted">People on this project post updates here.</p>}
-    {p.notes.map((n: any) => <div className="msg" key={n.id}><small>{who(n.uid)} · {time(n.at)}{(admin || n.uid === me.id) && <button className="link" onClick={() => run(() => call('/api/project/note/delete', { id: n.id }))}>delete</button>}</small><p>{n.body}</p></div>)}
+    {(p.mine || me.lead && me.dept === p.dept)
+      ? <Talk items={p.notes} people={d.team.filter((u: any) => u.role === 'admin' || p.people.includes(u.id))} empty="No updates yet. Post what was done, or message one person."
+        onSend={(body, to) => call('/api/project/note', { id: p.id, body, to })}
+        extra={n => (admin || n.uid === me.id) && <button className="link" onClick={() => run(() => call('/api/project/note/delete', { id: n.id }))}>delete</button>} />
+      : <p className="muted">People on this project post updates here.</p>}
     {edit && <ProjectForm p={p} onClose={() => setEdit(false)} />}
     {job && <JobForm project={p.name} onClose={() => setJob(false)} />}
   </Modal>;

@@ -43,45 +43,6 @@ export function useCounter(target: number) {
   return { val, ref };
 }
 
-// ─── ENGAGEMENT (like / rate) ────────────────────────────────
-export function useProjectEngagement(id: string, baseLikes = 0) {
-  const likeKey = `yb_like_${id}`;
-  const rateKey = `yb_rate_${id}`;
-  const [liked, setLiked] = useState<boolean>(() => {
-    try { return localStorage.getItem(likeKey) === "1"; } catch { return false; }
-  });
-  const [likes, setLikes] = useState<number>(() => {
-    try {
-      const stored = localStorage.getItem(likeKey + "_n");
-      if (stored) return parseInt(stored, 10);
-    } catch { /* noop */ }
-    return baseLikes;
-  });
-  const [rating, setRating] = useState<number>(() => {
-    try { return parseInt(localStorage.getItem(rateKey) || "0", 10); } catch { return 0; }
-  });
-
-  const toggleLike = () => {
-    setLiked((prev) => {
-      const next = !prev;
-      const nextCount = Math.max(0, likes + (next ? 1 : -1));
-      setLikes(nextCount);
-      try {
-        localStorage.setItem(likeKey, next ? "1" : "0");
-        localStorage.setItem(likeKey + "_n", String(nextCount));
-      } catch { /* noop */ }
-      return next;
-    });
-  };
-
-  const rate = (stars: number) => {
-    setRating(stars);
-    try { localStorage.setItem(rateKey, String(stars)); } catch { /* noop */ }
-  };
-
-  return { liked, likes, rating, toggleLike, rate };
-}
-
 /**headers: [
   {
     source: "/(.*)",

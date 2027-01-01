@@ -5,7 +5,7 @@
 import { motion } from "framer-motion";
 import { Globe, Eye, Wrench, ExternalLink, Heart } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { useProjectEngagement } from "../utils/Shared";
+import { useProjectEngagement } from "../utils/engagement";
 
 export function PCard({
   project,

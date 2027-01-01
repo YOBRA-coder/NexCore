@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { UserPlus, KeyRound, Trash2, Ban, Send, ClipboardCheck, Search, Download, Crown, FileText } from 'lucide-react';
 import { call, csv, fetchBlob, uploadImage } from './api';
-import { usePortal, Head, Empty, Badge, Avatar, Modal, Tabs, Pick, ActionForm, ask, form, showLink, toast, day, money } from './ui';
+import { usePortal, Head, Empty, Badge, Avatar, Modal, Tabs, Pick, ActionForm, ask, form, showLink, toast, day, money, FileChip } from './ui';
 import { SKILLS } from '../utils/data';
 
 const skillsOf = (s?: string) => String(s || '').split(', ').filter(Boolean);
@@ -100,7 +100,7 @@ function ApplicationFile({ id, n, url }: { id: number; n: number; url: string })
     <button type="button" className="chip" onClick={async () => {
       try { const b = await fetchBlob(`/api/application/${id}/file?n=${n}`); if (!['application/pdf', 'image/png', 'image/jpeg'].includes(b.type)) { setError('This file type (for example Word) cannot be previewed. Open the original to download it.'); return; } setView({ src: URL.createObjectURL(b), type: b.type }); }
       catch (e: any) { setError(e.message); }
-    }}><FileText size={14} />Preview CV{n ? ' ' + (n + 1) : ''}</button>
+    }}><FileText size={14} />Cloudinary copy{n ? ' ' + (n + 1) : ''}</button>
     {(view || error) && <Modal title="Application file" onClose={close}>
       <div className="actions"><a className="btn ghost" href={url} target="_blank" rel="noreferrer">Open original</a></div>
       {error ? <p className="note warn">{error}</p> : view!.type === 'application/pdf' ? <iframe className="preview" src={view!.src} title="CV" /> : <img className="preview" src={view!.src} alt="CV" />}
@@ -121,7 +121,8 @@ export function Applications() {
       <summary><span className="row"><Avatar u={u} size={32} /><b>{u.name}</b></span><Badge text={u.rec ? 'HR ' + u.rec : 'waiting for HR'} tone={u.rec === 'recommended' ? 'green' : u.rec ? 'red' : 'amber'} /></summary>
       <p><a href={`mailto:${u.email}`}>{u.email}</a></p>
       <p className="pre">{u.note.replace(/https?:\/\/\S+/g, '').trim()}</p>
-      <div className="row wrap">{urls.map((url, n) => <ApplicationFile key={url} id={u.id} n={n} url={url} />)}</div>
+      <div className="row wrap">{u.files?.map((f: any) => <FileChip key={f.id} path={`/api/application/file/${f.id}`} name={f.name} />)}{urls.map((url, n) => <ApplicationFile key={url} id={u.id} n={n} url={url} />)}</div>
+      {!u.files?.length && !urls.length && <p className="muted">No CV attached.</p>}
       <form onSubmit={e => e.preventDefault()}>
         <label>Designation<input name="title" defaultValue={u.title} /></label>
         <Pick name="skills" label="Skills" options={SKILLS} value={skillsOf(u.skills)} />
