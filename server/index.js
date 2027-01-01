@@ -79,12 +79,27 @@ const saveImage=(body,name)=>{const ext=String(name).toLowerCase().match(/\.(png
 // A lead looks after workers in their own department (entry tests stay with the admin).
 const leads=(u,job)=>!!(u.lead&&u.dept&&one('SELECT 1 FROM jobs j JOIN users w ON w.id=j.uid WHERE j.id=? AND j.test=0 AND w.dept=?',job,u.dept));
 const setting=(n,d)=>one('SELECT value FROM settings WHERE name=?',n)?.value??d;
-// Open jobs: minimum rating applies, and top performers see them first.
+// One job for several people: the open listing (no uid) keeps `slots`; each claim is a copy with grp = listing id,
+// so everyone submits, is scored and is paid separately.
+for(const c of ['jobs ADD COLUMN slots INTEGER DEFAULT 1','jobs ADD COLUMN grp INTEGER',"jobs ADD COLUMN needs TEXT DEFAULT ''"])try{db.exec('ALTER TABLE '+c)}catch{}
+const takenBy=j=>one('SELECT count(*) n FROM jobs WHERE grp=? AND uid IS NOT NULL',j.id).n;
+const hasRoom=(u,j)=>takenBy(j)<(j.slots||1)&&!one('SELECT 1 FROM jobs WHERE grp=? AND uid=?',j.id,u.id);
+// A listing that people have already claimed is not extra work to count.
+const REAL="NOT (uid IS NULL AND EXISTS(SELECT 1 FROM jobs c WHERE c.grp=jobs.id AND c.uid IS NOT NULL))";
+const COPY='project,title,details,start,due,pay,type,link,anyone,posted,priority,expires,min_rating,needs,needs_price,slots,opened';
+const copyBriefs=(from,to)=>run("INSERT INTO posts(uid,job,kind,body,file,at) SELECT uid,?,kind,body,file,at FROM posts WHERE job=? AND kind='brief'",to,from);
+// Open jobs: minimum rating applies. "Every worker" means everyone at once; the top-performer head start is for skill-matched jobs.
 const eligible=(u,j)=>{const rating=one('SELECT avg(score) r FROM jobs WHERE uid=?',u.id).r||0;
   const today=new Date(Date.now()+108e5).toISOString().slice(0,10);
-  return (!j.expires||j.expires>=today)&&rating>=j.min_rating&&(rating>=setting('topRating',85)||Date.now()-j.opened>=setting('earlyHours',0)*36e5)&&(!!j.anyone||match(u,j)>0)};
-const match=(u,j)=>{const t=` ${j.project} ${j.title} ${j.details} `.toLowerCase();
-  return String(u.skills).toLowerCase().split(',').map(x=>x.trim()).filter(x=>x&&new RegExp('(^|[^a-z0-9])'+x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|[^a-z0-9])').test(t)).length};
+  return (!j.expires||j.expires>=today)&&rating>=j.min_rating&&(!!j.anyone||(rating>=setting('topRating',85)||Date.now()-j.opened>=setting('earlyHours',0)*36e5)&&match(u,j)>0)};
+// Other words that mean the same skill, so "app test" reaches people who ticked Testing.
+const SAME={testing:'test(s|er|ers|ing)?|qa',coding:'cod(e|ing|er)|program(ming|mer)?|develop(er|ment)?',writing:'writ(e|ing|er)|articles?|blogs?|documentation',
+  graphics:'graphics?|design(er)?|posters?|logos?',marketing:'market(ing|er)?|campaigns?','social media':'social',networking:'network(s|ing)?',management:'manag(e|er|ement|ing)','it support':'support',video:'videos?'};
+const list=v=>String(v||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
+const match=(u,j)=>{const have=list(u.skills),need=list(j.needs);
+  if(need.length)return have.filter(x=>need.includes(x)).length;
+  const t=` ${j.type} ${j.project} ${j.title} ${j.details} `.toLowerCase();
+  return have.filter(x=>new RegExp('(^|[^a-z0-9])('+x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+(SAME[x]?'|'+SAME[x]:'')+')($|[^a-z0-9])').test(t)).length};
 app.set('trust proxy','loopback'); // real client IPs behind a local Nginx
 app.use((r, s, n) => {
   const origin = r.headers.origin || '';
@@ -169,7 +184,7 @@ app.post('/api/passkey/login',limit,async(r,s)=>{try{const k=one('SELECT * FROM 
   if(!v.verified)throw 0;run('UPDATE passkeys SET counter=? WHERE id=?',v.authenticationInfo.newCounter,k.id);s.json(session(k.uid))}catch{fail(s,'Passkey sign-in failed. Use your password.',401)}});
 app.use('/api',(r,s,n)=>{const t=(r.headers.authorization||'').slice(7);
   r.u=one("SELECT u.* FROM users u JOIN sessions x ON x.uid=u.id WHERE x.token=? AND x.expires>? AND u.role IN ('admin','worker','client')",sha(t),Date.now());r.u?n():fail(s,'Sign in',401)});
-const progress=p=>one("SELECT count(*) total,sum(status IN ('approved','paying','paid')) done FROM jobs WHERE project=? AND test=0",p);
+const progress=p=>one("SELECT count(*) total,sum(status IN ('approved','paying','paid')) done FROM jobs WHERE project=? AND test=0 AND "+REAL,p);
 app.use('/api',(r,s,n)=>{if(r.u.role!=='client')return n();
   if(r.method==='GET'&&r.path==='/data'){const names=q('SELECT project FROM client_projects WHERE uid=?',r.u.id).map(x=>x.project);
     return s.json({client:true,me:{id:r.u.id,name:r.u.name},projects:names.map(name=>({name,...progress(name),docs:q('SELECT id,title,url,file FROM docs WHERE project=? AND client=1',name)})),messages:q('SELECT * FROM messages WHERE uid=? ORDER BY id',r.u.id)})}
@@ -202,7 +217,7 @@ const safe="rank,hr,rec,hr_note,card,photo,public,worktype,dept,lead,address,tes
 const blocked=(u,j)=>{const rating=one('SELECT avg(score) r FROM jobs WHERE uid=?',u.id).r||0,today=new Date(Date.now()+108e5).toISOString().slice(0,10),
   v=one('SELECT max(id) v FROM agreement').v;
   if(u.testing)return'on entry test';if(j.expires&&j.expires<today)return'job expired';if(rating<j.min_rating)return'rating too low';
-  if(rating<setting('topRating',85)&&Date.now()-j.opened<setting('earlyHours',0)*36e5)return'top performers see it first';
+  if(!j.anyone&&rating<setting('topRating',85)&&Date.now()-j.opened<setting('earlyHours',0)*36e5)return'top performers see it first';
   if(!j.anyone&&!match(u,j))return'no matching skill';if(v&&u.agreed!==v)return'has not signed the agreement';return''};
 const defaultPass=new Map();
 const usingDefault=u=>{if(u.role!=='admin')return false;if(!defaultPass.has(u.pass))defaultPass.set(u.pass,check('Admin@2027',u.pass));return defaultPass.get(u.pass)};
@@ -215,18 +230,21 @@ app.get('/api/data',(r,s)=>{run("UPDATE users SET card=lower(hex(randomblob(12))
   const inDept=ids.length?ids.join(','):'-1';
   const projects=q('SELECT * FROM projects ORDER BY name').map(p=>{const members=q('SELECT uid,role,task FROM project_members WHERE project_id=?',p.id);
     const mine=a||p.lead_uid===me||members.some(m=>m.uid===me)||access(r.u,p.name);
-    const j=q("SELECT uid,status FROM jobs WHERE project=? AND test=0",p.name);
+    const j=q("SELECT uid,status FROM jobs WHERE project=? AND test=0 AND "+REAL,p.name);
     return{...p,members,mine,total:j.length,done:j.filter(x=>['approved','paying','paid'].includes(x.status)).length,
       people:[...new Set([...members.map(m=>m.uid),...j.map(x=>x.uid).filter(Boolean),...(p.lead_uid?[p.lead_uid]:[])])],
       notes:q('SELECT * FROM project_notes WHERE project_id=? ORDER BY id DESC LIMIT 50',p.id)}});
   const allowed=new Set(projects.filter(p=>p.mine).map(p=>p.name));
-  const jobs=q(`SELECT * FROM jobs${a?'':` WHERE uid=${me} OR (test=0 AND uid IN (${inDept}))`} ORDER BY due`);
+  const jobs=q(`SELECT * FROM jobs WHERE ${a?REAL:`uid=${me} OR (test=0 AND uid IN (${inDept}))`} ORDER BY due`);
   const jobIds=new Set(jobs.map(j=>j.id));
-  const posts=q('SELECT * FROM posts ORDER BY id DESC LIMIT 2000').filter(p=>a||p.uid===me||p.job&&jobIds.has(p.job));
   const log=q('SELECT * FROM job_log ORDER BY id LIMIT 5000').filter(x=>jobIds.has(x.job));
   const workers=a?q("SELECT * FROM users WHERE role='worker'"):[];
-  const open=a?q('SELECT * FROM jobs WHERE uid IS NULL ORDER BY id DESC').map(j=>{const why={};let see=0;for(const w of workers){const b=blocked(w,j);b?why[b]=(why[b]||0)+1:see++}return{...j,see,why}})
-    :r.u.testing?[]:q('SELECT * FROM jobs WHERE uid IS NULL').map(j=>({...j,match:match(r.u,j)})).filter(j=>eligible(r.u,j)).sort((x,y)=>y.match-x.match);
+  const open=a?q('SELECT * FROM jobs WHERE uid IS NULL ORDER BY id DESC').map(j=>{const why={},taken=takenBy(j),full=taken>=(j.slots||1);let see=0;
+      if(!full)for(const w of workers){if(one('SELECT 1 FROM jobs WHERE grp=? AND uid=?',j.id,w.id))continue;const b=blocked(w,j);b?(why[b]||=[]).push(w.name):see++}return{...j,see,why,taken,full}})
+    :r.u.testing?[]:q('SELECT * FROM jobs WHERE uid IS NULL').map(j=>({...j,match:match(r.u,j),taken:takenBy(j)})).filter(j=>hasRoom(r.u,j)&&eligible(r.u,j)).sort((x,y)=>y.match-x.match);
+  const openIds=new Set(open.map(j=>j.id));
+  // Briefs of open jobs can be previewed before claiming.
+  const posts=q('SELECT * FROM posts ORDER BY id DESC LIMIT 2000').filter(p=>a||p.uid===me||p.job&&(jobIds.has(p.job)||p.kind==='brief'&&openIds.has(p.job)));
   const mineRow="(SELECT id FROM board WHERE uid="+me+")";
   const board=q(`SELECT * FROM board${a?'':` WHERE kind='chat' OR uid=${me} OR (kind='challenge' AND parent IS NULL) OR (kind='ticket' AND (parent IN ${mineRow} OR uid IN (${inDept}) OR parent IN (SELECT id FROM board WHERE uid IN (${inDept}))))`} ORDER BY id DESC LIMIT 400`);
   const since=new Date(Date.now()-90*864e5).toISOString().slice(0,16);
@@ -270,12 +288,15 @@ app.post('/api/jobs',admin,async(r,s)=>{const{project='',title,details='',start,
   if(workers.some(u=>u.testing))return fail(s,'Someone selected is still on their entry test');
   const today=new Date(Date.now()+108e5).toISOString().slice(0,10);
   if(project)run('INSERT OR IGNORE INTO projects(name) VALUES(?)',String(project).trim().slice(0,120));
+  const slots=uids.length?1:Math.min(50,Math.max(1,Math.round(+r.body.slots)||1)),needs=[].concat(r.body.needs||[]).join(', ').slice(0,300);
   const add=uid=>{const id=Number(run('INSERT INTO jobs(uid,project,title,details,start,due,pay,assigned_at,type,link,anyone,posted,priority,expires,min_rating,opened) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       uid,String(project).trim(),title,details,start||today,due,Math.max(0,+pay||0),uid?Date.now():null,String(type),link.join('\n'),anyone&&anyone!=='0'?1:0,today,String(priority),String(expires),Math.min(100,Math.max(0,+r.body.minRating||0)),Date.now()).lastInsertRowid);
+    run('UPDATE jobs SET slots=?,needs=?,grp=? WHERE id=?',slots,needs,slots>1?id:null,id);
     run('INSERT INTO job_log(job,uid,what) VALUES(?,?,?)',id,r.u.id,uid?'assigned':'posted as open');return id};
   if(!uids.length){const id=add(null),job=one('SELECT * FROM jobs WHERE id=?',id);
     s.json({ok:1,id,ids:[id]});for(const w of q("SELECT * FROM users WHERE role='worker' AND testing=0"))if(eligible(w,job))await mail(w.email,'Open job: '+title,`You can claim it at ${PORTAL_URL}`);return}
-  const ids=uids.map(add);s.json({ok:1,id:ids[0],ids});
+  const ids=uids.map(add);if(ids.length>1)for(const id of ids)run('UPDATE jobs SET grp=? WHERE id=?',ids[0],id);
+  s.json({ok:1,id:ids[0],ids});
   for(const u of workers)await mail(u.email,'New job: '+title,`Due ${due}. Confirm receipt at ${PORTAL_URL}`)});
 app.post('/api/content',admin,(r,s)=>{const{kind,item={},hidden}=r.body;
   const slug=String(item.id||item.title||item.name||'').trim(),id=item.id?slug:slug.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -361,7 +382,22 @@ app.post('/api/board/update',(r,s)=>{const{id,status,points}=r.body,x=one('SELEC
   else if(x&&a&&x.kind==='challenge'&&x.parent)run('UPDATE board SET points=? WHERE id=?',Math.min(100,Math.max(0,+points||0)),id);
   else return fail(s,'Not allowed');s.json({ok:1})});
 app.post('/api/claim',(r,s)=>{const j=one('SELECT * FROM jobs WHERE id=? AND uid IS NULL',r.body.id);
-  if(r.u.role!=='worker'||r.u.testing||!j||!eligible(r.u,j))return fail(s,'This job is no longer open to you');run('UPDATE jobs SET uid=?,assigned_at=? WHERE id=? AND uid IS NULL',r.u.id,Date.now(),j.id);run('INSERT INTO job_log(job,uid,what) VALUES(?,?,?)',j.id,r.u.id,'claimed');s.json({ok:1})});
+  if(r.u.role!=='worker'||r.u.testing||!j||!hasRoom(r.u,j)||!eligible(r.u,j))return fail(s,'This job is no longer open to you');let id=j.id;
+  if(j.slots>1||j.grp===j.id){id=Number(run(`INSERT INTO jobs(uid,assigned_at,grp,${COPY}) SELECT ?,?,id,${COPY} FROM jobs WHERE id=?`,r.u.id,Date.now(),j.id).lastInsertRowid);copyBriefs(j.id,id)}
+  else run('UPDATE jobs SET uid=?,assigned_at=? WHERE id=? AND uid IS NULL',r.u.id,Date.now(),j.id);
+  run('INSERT INTO job_log(job,uid,what) VALUES(?,?,?)',id,r.u.id,'claimed');s.json({ok:1,id})});
+// Let more people work on a job that already exists, including one somebody has claimed.
+app.post('/api/job/share',admin,async(r,s)=>{const j=one('SELECT * FROM jobs WHERE id=? AND test=0',r.body.id);if(!j)return fail(s,'No such job');
+  let t=j.uid?one('SELECT * FROM jobs WHERE id=? AND uid IS NULL',j.grp):j;
+  const group=t?t.id:j.grp,taken=group?one('SELECT count(*) n FROM jobs WHERE grp=? AND uid IS NOT NULL',group).n:j.uid?1:0;
+  const people=Math.min(50,Math.round(+r.body.people)||0);if(people<=taken)return fail(s,`${taken} already on it. Enter a higher total`);
+  const anyone=r.body.claim==='skills'?0:1,needs=[].concat(r.body.needs||[]).join(', ').slice(0,300);
+  if(!t){const id=Number(run(`INSERT INTO jobs(uid,${COPY}) SELECT NULL,${COPY} FROM jobs WHERE id=?`,j.id).lastInsertRowid);copyBriefs(j.id,id);
+    run('UPDATE jobs SET grp=? WHERE id=? OR id=? OR grp=?',id,id,j.id,j.grp??j.id);t={id}}
+  run('UPDATE jobs SET slots=?,grp=id,anyone=?,needs=?,opened=?,expires=\'\',min_rating=0 WHERE id=?',people,anyone,needs,Date.now(),t.id);
+  run('INSERT INTO job_log(job,uid,what) VALUES(?,?,?)',j.id,r.u.id,`opened to ${people} people`);s.json({ok:1,id:t.id});
+  const job=one('SELECT * FROM jobs WHERE id=?',t.id);
+  for(const w of q("SELECT * FROM users WHERE role='worker' AND testing=0"))if(hasRoom(w,job)&&eligible(w,job))await mail(w.email,'Open job: '+job.title,`You can claim it at ${PORTAL_URL}`)});
 app.post('/api/test',admin,async(r,s)=>{const{id,pass}=r.body,j=one('SELECT * FROM jobs WHERE id=? AND test=1',id);
   if(!j||!['assigned','received','started','submitted'].includes(j.status)||(pass&&j.status!=='submitted'))return fail(s,'That test cannot be marked now');
   const u=one('SELECT * FROM users WHERE id=?',j.uid);let msg;
@@ -422,9 +458,14 @@ app.post('/api/job/update',admin,(r,s)=>{const j=one('SELECT * FROM jobs WHERE i
   const locked=j.paid||j.status==='paying',pay=locked||j.test?j.pay:Math.max(0,+b.pay||0);
   if(b.project)run('INSERT OR IGNORE INTO projects(name) VALUES(?)',String(b.project));
   run('UPDATE jobs SET title=?,details=?,start=?,due=?,link=?,project=?,type=?,priority=?,expires=?,pay=?,anyone=?,min_rating=?,needs_price=CASE WHEN ?>0 THEN 0 ELSE needs_price END WHERE id=?',
-    b.title,b.details||'',b.start||b.due,b.due,link.join('\n'),b.project||'',b.type||'',b.priority||'normal',b.expires||'',pay,+b.anyone?1:0,Math.min(100,Math.max(0,+(r.body.minRating??j.min_rating)||0)),pay,j.id);s.json({ok:1})});
+    b.title,b.details||'',b.start||b.due,b.due,link.join('\n'),b.project||'',b.type||'',b.priority||'normal',b.expires||'',pay,+b.anyone?1:0,Math.min(100,Math.max(0,+(r.body.minRating??j.min_rating)||0)),pay,j.id);
+  if(!j.uid){const slots=Math.min(50,Math.max(1,Math.round(+b.slots)||1));run('UPDATE jobs SET slots=?,needs=?,grp=CASE WHEN ?>1 OR grp=id THEN id END WHERE id=?',slots,[].concat(b.needs||[]).join(', ').slice(0,300),slots,j.id);
+    // changes to the listing reach the people who have not submitted yet
+    run("UPDATE jobs SET (title,details,start,due,pay,type,link,priority,project)=(SELECT title,details,start,due,pay,type,link,priority,project FROM jobs WHERE id=?) WHERE grp=? AND uid IS NOT NULL AND status IN ('assigned','received','started')",j.id,j.id)}
+  s.json({ok:1})});
 app.post('/api/job/delete',admin,(r,s)=>{const j=one('SELECT * FROM jobs WHERE id=?',r.body.id);
-  if(!j||j.paid||j.status==='paying')return fail(s,'Paid jobs are kept for your records');for(const p of q('SELECT file FROM posts WHERE job=?',j.id))removeUpload(p.file);for(const t of ['posts','job_log','sent'])run(`DELETE FROM ${t} WHERE job=?`,j.id);run('DELETE FROM jobs WHERE id=?',j.id);s.json({ok:1})});
+  if(!j||j.paid||j.status==='paying')return fail(s,'Paid jobs are kept for your records');for(const p of q('SELECT file FROM posts WHERE job=?',j.id))if(!one('SELECT 1 FROM posts WHERE file=? AND job IS NOT ?',p.file,j.id))removeUpload(p.file);
+  const heir=one('SELECT min(id) id FROM jobs WHERE grp=? AND id!=?',j.id,j.id).id;if(heir)run('UPDATE jobs SET grp=? WHERE grp=? AND id!=?',heir,j.id,j.id);for(const t of ['posts','job_log','sent'])run(`DELETE FROM ${t} WHERE job=?`,j.id);run('DELETE FROM jobs WHERE id=?',j.id);s.json({ok:1})});
 app.post('/api/lead/approve',async(r,s)=>{const j=one("SELECT * FROM jobs WHERE id=? AND status='submitted'",r.body.id);
   if(!j||j.uid===r.u.id||!leads(r.u,j.id))return fail(s,'You cannot review this job',403);run('UPDATE jobs SET lead_ok=1 WHERE id=?',j.id);run('INSERT INTO job_log(job,uid,what) VALUES(?,?,?)',j.id,r.u.id,'approved by team lead');s.json({ok:1});
   for(const a of q("SELECT email FROM users WHERE role='admin'"))await mail(a.email,`${r.u.name} approved "${j.title}"`,`Ready for your final approval: ${PORTAL_URL}`)});
@@ -444,7 +485,8 @@ app.post('/api/step',async(r,s)=>{const{id,to}=r.body,j=one('SELECT * FROM jobs 
   else if(to==='paid')run('UPDATE jobs SET paid=1,status=? WHERE id=?','paid',id);
   else run('UPDATE jobs SET status=? WHERE id=?',to==='changes'?'started':to==='reset'?'approved':to,id);
   if(to==='submitted')run("UPDATE jobs SET submitted=date('now','+3 hours') WHERE id=?",id);
-  if(to==='approved'){const late=Math.max(0,(Date.parse(j.submitted)-Date.parse(j.due))/864e5);run('UPDATE jobs SET score=? WHERE id=?',Math.max(40,100-late*10-j.revisions*5),id)}
+  if(to==='approved'){const late=Math.max(0,(Date.parse(j.submitted)-Date.parse(j.due))/864e5);const own=r.body.score===''||r.body.score==null?NaN:+r.body.score;
+    run('UPDATE jobs SET score=? WHERE id=?',a&&own>=0&&own<=100?Math.round(own):Math.max(40,100-late*10-j.revisions*5),id)}
   if(to==='changes')run('UPDATE jobs SET revisions=revisions+1,lead_ok=0 WHERE id=?',id);
   if(to==='paid')run('UPDATE jobs SET paid_at=CURRENT_TIMESTAMP WHERE id=?',id);
   run('INSERT INTO job_log(job,uid,what) VALUES(?,?,?)',id,r.u.id,{received:'confirmed receipt',started:'started work',submitted:'submitted for review',approved:'approved',changes:'asked for changes',paid:'marked paid',reset:'payment reset'}[to]);
@@ -457,9 +499,10 @@ app.post('/api/post',express.raw({type:'application/octet-stream',limit:'200mb'}
   if(!mine(r,job))return fail(s,'Not your job',403);let file=null;
   if(Buffer.isBuffer(r.body)&&name){file=Date.now()+'-'+path.basename(String(name)).replace(/[^\w.-]/g,'_');fs.writeFileSync(path.join(UPLOADS,file),r.body)}
   run('INSERT INTO posts(uid,job,kind,body,file) VALUES(?,?,?,?,?)',r.u.id,job,kind,body,file);s.json({ok:1});
+  if(kind==='brief'&&job&&r.u.role==='admin')for(const c of q('SELECT id FROM jobs WHERE grp=? AND uid IS NOT NULL AND id!=? AND EXISTS(SELECT 1 FROM jobs t WHERE t.id=? AND t.uid IS NULL)',job,job,job))run('INSERT INTO posts(uid,job,kind,body,file) VALUES(?,?,?,?,?)',r.u.id,c.id,kind,body,file);
   if(kind==='comment'&&job)for(const u of r.u.role==='admin'?q('SELECT u.email FROM users u JOIN jobs j ON j.uid=u.id WHERE j.id=?',job):q("SELECT email FROM users WHERE role='admin'"))mail(u.email,'New message on job '+job,`${body}\n${PORTAL_URL}`)});
 app.get('/api/file/:id',(r,s)=>{const p=one('SELECT * FROM posts WHERE id=?',r.params.id);
-  p?.file&&(r.u.role==='admin'||p.uid===r.u.id||(p.job&&mine(r,p.job)))?s.download(path.resolve(UPLOADS,p.file)):fail(s,'Not found',404)});
+  p?.file&&(r.u.role==='admin'||p.uid===r.u.id||(p.job&&mine(r,p.job))||(p.kind==='brief'&&r.u.role==='worker'&&!r.u.testing&&(j=>j&&hasRoom(r.u,j)&&eligible(r.u,j))(one('SELECT * FROM jobs WHERE id=? AND uid IS NULL',p.job))))?s.download(path.resolve(UPLOADS,p.file)):fail(s,'Not found',404)});
 // Hourly reminders, 07:00-19:00 Nairobi time, once a day per job and type.
 async function remind(){
   const now=new Date(Date.now()+108e5),today=now.toISOString().slice(0,10),hour=now.getUTCHours();

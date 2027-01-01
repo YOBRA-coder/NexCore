@@ -48,7 +48,7 @@ export function Payouts() {
     <details className="card"><summary><b>Open job access rules</b></summary>
       <ActionForm key={d.settings.topRating + '-' + d.settings.earlyHours} reset={false} done="Saved" onSubmit={v => call('/api/settings', v)}>
         <div className="grid2"><label>Top performer rating<input name="topRating" type="number" defaultValue={d.settings.topRating} /></label>
-          <label>Hours top performers see open jobs first (0 = everyone at once)<input name="earlyHours" type="number" defaultValue={d.settings.earlyHours} /></label></div><button>Save</button>
+          <label>Hours top performers see skill-matched open jobs first (0 = everyone at once)<input name="earlyHours" type="number" defaultValue={d.settings.earlyHours} /></label></div><button>Save</button>
       </ActionForm></details>
   </>;
 }

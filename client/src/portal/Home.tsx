@@ -19,7 +19,7 @@ export function Overview() {
     if (d.health.defaultPassword) todo.push(['Change the default admin password. It is written in the source code.', () => go('settings')]);
     if (!d.health.agreement) todo.push(['Publish a work agreement so new people must sign before starting.', () => go('settings', 'agreement')]);
     const unpriced = d.jobs.filter((j: any) => j.needs_price); if (unpriced.length) todo.push([`${unpriced.length} job(s) assigned by a lead need a price.`, () => go('jobs', unpriced[0].id)]);
-    const hidden = d.open.filter((j: any) => !j.see); if (hidden.length) todo.push([`${hidden.length} open job(s) that no worker can see.`, () => go('jobs', hidden[0].id)]);
+    const hidden = d.open.filter((j: any) => !j.see && !j.full); if (hidden.length) todo.push([`${hidden.length} open job(s) that no worker can see.`, () => go('jobs', hidden[0].id)]);
     const retry = d.users.filter((u: any) => u.retry); if (retry.length) todo.push([`${retry[0].name} asks for a second test attempt.`, () => go('people', retry[0].id)]);
     if (!d.users.some((u: any) => u.role === 'worker')) todo.push(['Add your first team member.', () => go('people')]);
   } else {

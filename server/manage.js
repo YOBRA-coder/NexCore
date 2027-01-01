@@ -211,7 +211,7 @@ function routes(app,ctx){
     if(!p)return fail(s,'No such report');if(!isAdmin(r.u))return fail(s,'Admins only',403);
     run('UPDATE posts SET status=? WHERE id=?',r.body.status==='reviewed'?'reviewed':'new',p.id);s.json({ok:1})});
   app.post('/api/post/delete',admin,(r,s)=>{const p=one('SELECT * FROM posts WHERE id=?',r.body.id);if(!p)return fail(s,'Nothing to delete');
-    ctx.removeUpload(p.file);run('DELETE FROM posts WHERE id=?',p.id);s.json({ok:1})});
+    if(!one('SELECT 1 FROM posts WHERE file=? AND id!=?',p.file,p.id))ctx.removeUpload(p.file);run('DELETE FROM posts WHERE id=?',p.id);s.json({ok:1})});
   app.post('/api/review/save',admin,(r,s)=>{const{uid,body,name}=r.body,stars=Math.round(+r.body.stars);if(!S(body)||!(stars>=1&&stars<=5))return fail(s,'A rating and text are required');
     run('UPDATE reviews SET body=?,stars=?,name=?,company=? WHERE uid=?',S(body,600),stars,S(name,80)||null,S(r.body.company,80),uid);s.json({ok:1})});
   app.post('/api/review/delete',admin,(r,s)=>{run('DELETE FROM reviews WHERE uid=?',r.body.uid);s.json({ok:1})});

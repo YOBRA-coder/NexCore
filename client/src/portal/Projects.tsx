@@ -87,6 +87,7 @@ function ProjectDrawer({ p, onClose }: { p: any; onClose: () => void }) {
         {theirs.length > 0 && <small className="muted">{theirs.filter((j: any) => ['approved', 'paid', 'paying'].includes(j.status)).length}/{theirs.length} jobs done</small>}</div>; })}
     {!p.people.length && <p className="muted">No one assigned yet.</p>}
 
+    {!admin && d.open.some((j: any) => j.project === p.name) && <><h3>Open to claim</h3><div className="cards one">{d.open.filter((j: any) => j.project === p.name).map((j: any) => <JobCard key={j.id} j={j} />)}</div></>}
     {jobs.length > 0 && <><h3>{admin || me.lead ? 'Jobs' : 'Your jobs here'}</h3><div className="cards one">{jobs.map((j: any) => <JobCard key={j.id} j={j} />)}</div></>}
     {events.length > 0 && <><h3>Schedule</h3>{events.slice(0, 8).map((e: any) => <button type="button" className="line" key={e.id} onClick={() => go('schedule', e.start.slice(0, 10))}><span>{e.title}</span><small>{time(e.start)}</small></button>)}</>}
 

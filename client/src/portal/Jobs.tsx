@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Plus, CalendarDays, User, Trash2, Pencil, Check, RotateCcw, Send, MapPin, List, Columns3, Search, Wallet, Globe } from 'lucide-react';
+import { Plus, CalendarDays, User, Trash2, Pencil, Check, RotateCcw, Send, MapPin, List, Columns3, Search, Wallet, Globe, Users } from 'lucide-react';
 import { call } from './api';
+import { SKILLS } from '../utils/data';
 import { usePortal, Head, Empty, Badge, Avatar, Modal, Tabs, Pick, LinkList, FileChip, ActionForm, ask, form, toast, day, time, money } from './ui';
 
 export const FINISHED = ['approved', 'paying', 'paid', 'failed'];
@@ -15,12 +16,18 @@ export async function attach(job: number | null, kind: string, body: string, fil
 export const filesOf = (fd: FormData) => fd.getAll('files') as File[];
 
 /* ---------- card in a list ---------- */
+export function places(j: any) {
+  if ((j.slots || 1) < 2) return '';
+  const left = j.slots - (j.taken || 0);
+  return left > 0 ? `${left} of ${j.slots} places free` : `all ${j.slots} places taken`;
+}
 export function JobCard({ j }: { j: any }) {
   const { go, d, who } = usePortal();
   const u = d.team.find((x: any) => x.id === j.uid);
   return <button type="button" className="card job" onClick={() => go('jobs', j.id)}>
-    <div className="row between"><b>{j.title}</b><Badge text={!j.uid ? 'open' : j.status} /></div>
+    <div className="row between"><b>{j.title}</b><Badge text={!j.uid ? (j.full ? 'full' : 'open') : j.status} /></div>
     <div className="meta">
+      {!j.uid && places(j) && <span><Users size={13} />{places(j)}</span>}
       {j.project && <span>{j.project}</span>}
       <span><CalendarDays size={13} />Due {day(j.due)}</span>
       {j.posted && <span>Posted {day(j.posted)}</span>}
@@ -33,6 +40,37 @@ export function JobCard({ j }: { j: any }) {
   </button>;
 }
 
+/* ---------- who may take an open job, and how many ---------- */
+function OpenFields({ claim, setClaim, job }: { claim: string; setClaim: (v: string) => void; job?: any }) {
+  const { d } = usePortal();
+  return <>
+    <div className="grid2">
+      <label>How many people can take it<input name="slots" type="number" min="1" max="50" defaultValue={job?.slots || 1} /></label>
+      <label>Who can see and claim it<select name="claim" value={claim} onChange={e => setClaim(e.target.value)}><option value="anyone">Every worker</option><option value="skills">Only workers with a matching skill</option></select></label>
+      <label>Open until (optional)<input name="expires" type="date" min={job ? undefined : d.today} defaultValue={job?.expires} /></label>
+      <label>Minimum rating (0 = anyone)<input name="minRating" type="number" min="0" max="100" defaultValue={job?.min_rating || 0} /></label>
+    </div>
+    {claim === 'skills' && <Pick name="needs" label="Skills needed (none ticked: match the words in the job)" options={SKILLS} value={String(job?.needs || '').split(', ').filter(Boolean)} />}
+  </>;
+}
+
+function ShareForm({ j, taken, onClose }: { j: any; taken: number; onClose: () => void }) {
+  const { run } = usePortal();
+  const [claim, setClaim] = useState('anyone');
+  return <Modal title="Add more people" onClose={onClose}>
+    <form onSubmit={async e => {
+      e.preventDefault(); const fd = new FormData(e.currentTarget);
+      if (await run(() => call('/api/job/share', { id: j.id, people: fd.get('people'), claim, needs: fd.getAll('needs') }), 'Opened to more people')) onClose();
+    }}>
+      <p className="muted">{taken ? `${taken} on it now. ` : ''}Each new person gets their own copy, submits their own result and is rated and paid separately.</p>
+      <label>Total people on this job<input name="people" type="number" required min={taken + 1} max="50" defaultValue={Math.max(j.slots || 1, taken + 1)} /></label>
+      <label>Who can claim the free places<select value={claim} onChange={e => setClaim(e.target.value)}><option value="anyone">Every worker</option><option value="skills">Only workers with a matching skill</option></select></label>
+      {claim === 'skills' && <Pick name="needs" label="Skills needed" options={SKILLS} />}
+      <div className="actions end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button>Open places</button></div>
+    </form>
+  </Modal>;
+}
+
 /* ---------- new or edit job ---------- */
 export function JobForm({ job, onClose, project = '' }: { job?: any; onClose: () => void; project?: string }) {
   const { d, load } = usePortal();
@@ -43,6 +81,7 @@ export function JobForm({ job, onClose, project = '' }: { job?: any; onClose: ()
   const [who, setWho] = useState('open');
   const [proj, setProj] = useState<string>(job?.project ?? project);
   const [busy, setBusy] = useState(false);
+  const [claim, setClaim] = useState(job && !job.anyone ? 'skills' : 'anyone');
   const guides = types.map((t: any) => t.guide);
   const pickType = (name: string) => {
     setType(name);
@@ -55,6 +94,7 @@ export function JobForm({ job, onClose, project = '' }: { job?: any; onClose: ()
     delete v.files; delete v.uids; v.anyone = v.claim === 'skills' ? 0 : 1; delete v.claim;
     if (v.project === '__new') v.project = String(v.newProject || '').trim();
     delete v.newProject;
+    if ((job && !job.uid) || (!job && who === 'open')) v.needs = v.anyone ? [] : fd.getAll('needs');
     const uids = fd.getAll('uids');
     if (!job && who === 'people' && !uids.length) return toast('Choose at least one person, or post it as open', true);
     setBusy(true);
@@ -82,12 +122,9 @@ export function JobForm({ job, onClose, project = '' }: { job?: any; onClose: ()
         <Tabs value={who} onChange={setWho} items={[['open', 'Open job: people claim it'], ['people', 'Assign to people']]} />
         {who === 'people' ? <><Pick name="uids" label="Who does it (each person gets their own copy)" options={workers.map((u: any) => ({ id: u.id, label: u.name + (u.title ? ` · ${u.title}` : '') }))} />
           {!workers.length && <p className="muted">No workers yet. Invite people first, or post it as open.</p>}</>
-          : <div className="grid2"><label>Who can see and claim it<select name="claim"><option value="anyone">Every worker</option><option value="skills">Only workers with a matching skill</option></select></label>
-            <label>Open until (optional)<input name="expires" type="date" min={d.today} /></label>
-            <label>Minimum rating (0 = anyone)<input name="minRating" type="number" min="0" max="100" defaultValue="0" /></label></div>}
+          : <OpenFields claim={claim} setClaim={setClaim} />}
       </>}
-      {job && !job.uid && <div className="grid2"><label>Who can claim it<select name="claim" defaultValue={job.anyone ? 'anyone' : 'skills'}><option value="anyone">Every worker</option><option value="skills">Matching skills only</option></select></label>
-        <label>Open until<input name="expires" type="date" defaultValue={job.expires} /></label><label>Minimum rating<input name="minRating" type="number" min="0" max="100" defaultValue={job.min_rating} /></label></div>}
+      {job && !job.uid && <OpenFields claim={claim} setClaim={setClaim} job={job} />}
       {job && job.uid && <input type="hidden" name="claim" value={job.anyone ? 'anyone' : 'skills'} />}
       <div className="grid2">
         <label>Start<input name="start" type="date" defaultValue={job?.start || d.today} /></label>
@@ -103,9 +140,10 @@ export function JobForm({ job, onClose, project = '' }: { job?: any; onClose: ()
 
 /* ---------- one job ---------- */
 export function JobDrawer({ id, onClose }: { id: number; onClose: () => void }) {
-  const { d, me, admin, load, run, who } = usePortal();
+  const { d, me, admin, load, run, who, go } = usePortal();
+  const [share, setShare] = useState(false);
   const [edit, setEdit] = useState(false);
-  const j = d.jobs.find((x: any) => x.id === id) || d.open.find((x: any) => x.id === id);
+  const j = d.open.find((x: any) => x.id === id) || d.jobs.find((x: any) => x.id === id);
   if (!j) return <Modal side title="Job" onClose={onClose}><Empty text="This job is not available to you any more." /></Modal>;
   const mine = j.uid === me.id;
   const lead = !admin && !mine && !!me.lead && !j.test && d.team.find((u: any) => u.id === j.uid)?.dept === me.dept;
@@ -113,6 +151,13 @@ export function JobDrawer({ id, onClose }: { id: number; onClose: () => void }) 
   const files = posts.filter((p: any) => p.file || p.kind === 'submission');
   const talk = posts.filter((p: any) => p.kind !== 'submission' && p.kind !== 'brief');
   const log = d.log.filter((x: any) => x.job === j.id);
+  const group = d.jobs.filter((x: any) => x.uid && x.grp && x.grp === j.grp);
+  const taken = j.uid ? Math.max(1, group.length) : j.taken || 0;
+  const project = d.projects.find((p: any) => p.name === j.project);
+  const approve = async () => {
+    const v = await form('Approve this work', [{ name: 'score', label: 'Rating out of 100 (leave empty to rate it automatically)', type: 'number' }], 'Approve');
+    if (v) run(() => call('/api/step', { id: j.id, to: 'approved', score: v.score }), 'Approved');
+  };
   const at = STAGES.indexOf(j.status === 'paying' ? 'approved' : j.status);
   const step = (to: string, done?: string) => run(() => call('/api/step', { id: j.id, to }), done);
   const askChanges = async () => {
@@ -122,13 +167,15 @@ export function JobDrawer({ id, onClose }: { id: number; onClose: () => void }) 
   const pay = async () => { if (await ask('Pay with M-Pesa?', `Send ${money(j.pay)} to ${who(j.uid)} on ${d.users.find((u: any) => u.id === j.uid)?.payinfo || 'no number saved'}.`, 'Send money')) run(() => call('/api/pay', { id: j.id }).finally(load), 'Payment sent to M-Pesa'); };
   return <Modal side title={j.title} onClose={onClose}>
     <div className="row wrap">
-      <Badge text={!j.uid ? 'open' : j.status} />{j.priority && j.priority !== 'normal' && <Badge text={j.priority} />}{overdue(j, d.today) && <Badge text="overdue" />}
+      <Badge text={!j.uid ? (j.full ? 'full' : 'open') : j.status} />{j.priority && j.priority !== 'normal' && <Badge text={j.priority} />}{overdue(j, d.today) && <Badge text="overdue" />}
       {j.type && <Badge text={j.type} tone="blue" />}{j.test === 1 && <Badge text="entry test" tone="purple" />}
     </div>
     {j.uid && <ol className="flow" aria-label={'Status: ' + j.status}>{STAGES.map((x, i) => <li key={x} className={i <= at ? 'on' : ''}>{x}</li>)}</ol>}
     <dl className="facts">
       <div><dt>Project</dt><dd>{j.project || '—'}</dd></div>
-      <div><dt>Person</dt><dd>{who(j.uid) || 'Not claimed'}</dd></div>
+      <div><dt>Person</dt><dd>{who(j.uid) || (taken ? `${taken} claimed` : 'Not claimed')}</dd></div>
+      {!j.uid && places(j) && <div><dt>Places</dt><dd>{places(j)}</dd></div>}
+      {j.needs && <div><dt>Skills needed</dt><dd>{j.needs}</dd></div>}
       <div><dt>Posted</dt><dd>{day(j.posted) || '—'}</dd></div>
       <div><dt>Start → due</dt><dd>{day(j.start)} → {day(j.due)}</dd></div>
       {j.expires && <div><dt>Open until</dt><dd>{day(j.expires)}{j.expires < d.today ? ' (expired)' : ''}</dd></div>}
@@ -136,9 +183,10 @@ export function JobDrawer({ id, onClose }: { id: number; onClose: () => void }) 
       {j.score != null && <div><dt>Score</dt><dd>{Math.round(j.score)} / 100</dd></div>}
       {j.revisions > 0 && <div><dt>Change requests</dt><dd>{j.revisions}</dd></div>}
     </dl>
-    {admin && !j.uid && <div className="note">{j.see} worker{j.see === 1 ? '' : 's'} can see this job.{Object.keys(j.why || {}).length > 0 && <> Hidden from: {Object.entries(j.why).map(([k, n]) => `${n} (${k})`).join(', ')}.</>}</div>}
+    {admin && !j.uid && !j.full && <div className="note">{j.see} worker{j.see === 1 ? '' : 's'} can claim this job.{Object.entries(j.why || {}).map(([why, names]: any) => <div key={why}>Hidden from {names.join(', ')}: {why}.</div>)}</div>}
     {j.details && <p className="pre box">{j.details}</p>}
     <LinkList text={j.link} />
+    {project && <button type="button" className="line" onClick={() => go('projects', project.id)}><span><b>{project.name}</b><small className="muted"> {project.summary ? project.summary.slice(0, 90) : 'Project'}</small></span><small>View project</small></button>}
     {j.payment && <p className="muted">{j.payment}</p>}
 
     <div className="actions">
@@ -146,7 +194,7 @@ export function JobDrawer({ id, onClose }: { id: number; onClose: () => void }) 
       {mine && STEP[j.status] && <button onClick={() => step(STEP[j.status][0])}><Check size={15} />{STEP[j.status][1]}</button>}
       {admin && j.test === 1 && !['paid', 'failed'].includes(j.status) && <>{j.status === 'submitted' && <button onClick={() => run(() => call('/api/test', { id: j.id, pass: true }), 'Passed. They can now take jobs.')}>Pass the test</button>}
         <button className="danger" onClick={async () => { if (await ask('Fail this test?', 'A second fail suspends the account.', 'Fail test', true)) run(() => call('/api/test', { id: j.id, pass: false }), 'Marked as not passed'); }}>Fail</button></>}
-      {admin && !j.test && j.status === 'submitted' && <><button onClick={() => step('approved', 'Approved')}><Check size={15} />{j.lead_ok ? 'Final approval' : 'Approve'}</button><button className="ghost" onClick={askChanges}><RotateCcw size={15} />Ask for changes</button></>}
+      {admin && !j.test && j.status === 'submitted' && <><button onClick={approve}><Check size={15} />{j.lead_ok ? 'Final approval' : 'Approve'}</button><button className="ghost" onClick={askChanges}><RotateCcw size={15} />Ask for changes</button></>}
       {lead && j.status === 'submitted' && (j.lead_ok ? <span className="note">You approved this. Waiting for the admin.</span> : <><button onClick={() => run(() => call('/api/lead/approve', { id: j.id }), 'Sent to admin for final approval')}>Approve and send to admin</button><button className="ghost" onClick={askChanges}>Ask for changes</button></>)}
       {admin && j.status === 'approved' && j.pay > 0 && <><button onClick={pay}>Pay with M-Pesa</button><button className="ghost" onClick={async () => { if (await ask('Record as paid?', 'Use this when you paid outside the portal.')) step('paid', 'Recorded as paid'); }}>Mark paid</button></>}
       {admin && j.status === 'paying' && <><button onClick={async () => { if (await ask('Confirm payment', 'Does the M-Pesa statement show this payment?')) step('paid'); }}>Confirm paid</button><button className="ghost" onClick={async () => { if (await ask('Reset payment?', 'Only do this if the statement shows NO payment.', 'Reset', true)) step('reset'); }}>Reset</button></>}
@@ -167,10 +215,13 @@ export function JobDrawer({ id, onClose }: { id: number; onClose: () => void }) 
           () => toast('Location was not shared', true))}><MapPin size={15} />Share location once</button></div>
     </ActionForm>}
 
-    {files.length > 0 && <><h3>Files and submissions</h3>{files.map((p: any) => <div className="entry" key={p.id}>
+    {files.length > 0 && <><h3>{j.uid ? 'Files and submissions' : 'Files to preview'}</h3>{files.map((p: any) => <div className="entry" key={p.id}>
       <div><b>{who(p.uid) || 'Admin'}</b> <Badge text={p.kind} tone={p.kind === 'submission' ? 'amber' : 'grey'} /> <small className="muted">{time(p.at)}</small><p>{p.body}</p><LinkList text={p.body} /></div>
       <div className="row wrap">{p.file && <FileChip path={`/api/file/${p.id}`} name={p.file} />}{admin && <button className="icon" aria-label="Delete" onClick={async () => { if (await ask('Delete this upload?', undefined, 'Delete', true)) run(() => call('/api/post/delete', { id: p.id })); }}><Trash2 size={14} /></button>}</div>
     </div>)}</>}
+
+    {(admin || !!me.lead) && group.length > 1 && <><h3>Everyone on this job ({group.length})</h3>{group.map((x: any) => <button type="button" className="line" key={x.id} aria-current={x.id === j.id} onClick={() => go('jobs', x.id)}>
+      <span>{who(x.uid)}{x.id === j.id ? ' (showing)' : ''}</span><span className="row"><small>{x.score != null ? `${Math.round(x.score)} / 100` : 'not rated'}</small><Badge text={x.status} /></span></button>)}</>}
 
     {j.uid && <><h3>Messages</h3>
       {talk.map((p: any) => <div className={'msg' + (p.uid === me.id ? ' mine' : '')} key={p.id}><small>{who(p.uid) || 'Admin'} · {time(p.at)}</small>{p.body.startsWith('My location: https://maps.google.com/?q=') ? <a href={p.body.slice(13)} target="_blank" rel="noreferrer">Location check-in</a> : <p>{p.body}</p>}{p.file && <FileChip path={`/api/file/${p.id}`} name={p.file} />}</div>)}
@@ -180,10 +231,12 @@ export function JobDrawer({ id, onClose }: { id: number; onClose: () => void }) 
 
     {admin && <div className="actions danger-zone">
       <button className="ghost" onClick={() => setEdit(true)}><Pencil size={15} />Edit job</button>
+      {!j.test && <button className="ghost" onClick={() => setShare(true)}><Users size={15} />Add more people</button>}
       {['assigned', 'received', 'started'].includes(j.status) && j.uid && !j.test && <label className="inline-label"><User size={14} />Move to<select value="" onChange={e => { const uid = e.target.value; if (uid) run(() => call('/api/reassign', { id: j.id, uid }), 'Moved'); }}><option value="">choose</option>{d.users.filter((u: any) => u.role === 'worker' && u.id !== j.uid && !u.testing).map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>}
-      {!j.paid && j.status !== 'paying' && <button className="danger" onClick={async () => { if (await ask('Delete this job?', 'Its files and messages are removed too.', 'Delete job', true)) { if (await run(() => call('/api/job/delete', { id: j.id }), 'Job deleted')) onClose(); } }}><Trash2 size={15} />Delete</button>}
+      {!j.paid && j.status !== 'paying' && <button className="danger" onClick={async () => { if (await ask('Delete this job?', !j.uid && taken ? 'Only the open places are removed. People who claimed it keep their own copy.' : 'Its files and messages are removed too.', 'Delete job', true)) { if (await run(() => call('/api/job/delete', { id: j.id }), 'Job deleted')) onClose(); } }}><Trash2 size={15} />Delete</button>}
     </div>}
     {edit && <JobForm job={j} onClose={() => setEdit(false)} />}
+    {share && <ShareForm j={j} taken={taken} onClose={() => setShare(false)} />}
   </Modal>;
 }
 
@@ -202,7 +255,7 @@ export function Jobs() {
     active: base.filter((j: any) => j.uid && !FINISHED.includes(j.status)),
     review: base.filter((j: any) => j.status === 'submitted'),
     overdue: base.filter((j: any) => j.uid && overdue(j, d.today)),
-    open: admin ? base.filter((j: any) => !j.uid) : d.open,
+    open: admin ? d.open.filter((j: any) => !j.full) : d.open,
     done: base.filter((j: any) => FINISHED.includes(j.status)),
   };
   const list = (sets[tab] || []).filter(text);
@@ -222,6 +275,7 @@ export function Jobs() {
         <button className="icon" aria-pressed={layout === 'board'} aria-label="Board view" onClick={() => view('board')}><Columns3 size={16} /></button>
       </div>
     </div>
+    {!admin && tab === 'active' && d.open.length > 0 && <><h3>Open to claim ({d.open.length})</h3><div className="cards">{d.open.map((j: any) => <JobCard key={j.id} j={j} />)}</div><h3>My work</h3></>}
     {layout === 'board' ? <div className="board">{['assigned', 'received', 'started', 'submitted', 'approved', 'paid'].map(s => {
       const col = base.filter((j: any) => j.uid && (j.status === s || s === 'approved' && j.status === 'paying')).filter(text);
       return <div key={s}><h3>{s}<em>{col.length}</em></h3>{col.map((j: any) => <JobCard key={j.id} j={j} />)}</div>;
