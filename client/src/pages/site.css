@@ -79,3 +79,9 @@ html.still .ys .tiles, html.still .ys .sheet { display:none }
 [data-theme=light] .ys .card, [data-theme=light] .ys .board, [data-theme=light] .product-card { border:1px solid #c5d0ea !important; background-color:#fff; box-shadow:0 1px 2px #14225014, 0 8px 24px #1422500d }
 [data-theme=light] .ys input, [data-theme=light] .ys select, [data-theme=light] .ys textarea, [data-theme=light] .ys .chips span { border-color:#c5d0ea; background:#fff }
 [data-theme=light] .ys .cta { background:#eef3ff }
+
+/* founder, team, partners, feedback */
+.ys .person-card { text-align:center } .ys .person-card img, .ys .person-card .initial { width:140px; height:140px; border-radius:50%; object-fit:cover; margin:0 auto 14px; display:grid; place-items:center; background:linear-gradient(135deg,#0b2a6f,#38c8ff); color:#fff; font:700 48px var(--fd) }
+.ys .person-card .role { color:var(--v2); margin:4px 0 } .ys .tag { display:inline-block; font:600 11px var(--fm); text-transform:uppercase; letter-spacing:.08em; border:1px solid var(--v2); border-radius:99px; padding:2px 10px }
+.ys .partners img { height:56px; max-width:100%; object-fit:contain; margin-bottom:12px }
+.ys .rate { display:flex; gap:4px } .ys .rate button:not(.product-card button) { background:none; border:0; padding:0 2px; margin:0; font-size:34px; line-height:1; color:#8890a855 } .ys .rate button.on:not(.product-card button) { color:#ffb547 }

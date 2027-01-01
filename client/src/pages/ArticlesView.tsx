@@ -59,8 +59,8 @@ export function ArticleView() {
     img: ({ src, alt }: { src?: string; alt?: string }) => {
       // Create structural fallback structure for content inline images dynamically
       const contentImages = {
-        avif: src ? src.replace('auto=format', 'auto=format&format=avif') : '',
-        webp: src ? src.replace('auto=format', 'auto=format&format=webp') : '',
+        avif: src?.includes('auto=format') ? src.replace('auto=format', 'auto=format&format=avif') : '',
+        webp: src?.includes('auto=format') ? src.replace('auto=format', 'auto=format&format=webp') : '',
         fallback: src || ''
       };
       return (

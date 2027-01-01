@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { STACK } from "../utils/data";
+import { STACK, TEAM, PARTNERS } from "../utils/data";
+import { Partners, People } from "../components/Community";
 import { SEO } from "../components/SEO";
 import "./site.css";
 import { T } from "../utils/text";
@@ -14,10 +15,12 @@ export default function About() {
     <p>{T.about}</p>
     <p>We don’t prototype forever. We build systems that ship, scale, and generate value in the real world.</p>
     <div className="grid" style={{ marginTop: 36 }}>{STATS.map(([n, l]) => <div key={l} className="card reveal"><h3 style={{ fontSize: 34 }}>{n}</h3><p>{l}</p></div>)}</div>
+    {TEAM.some(m => m.founder) && <><h2>Founder</h2><People list={TEAM.filter(m => m.founder)} /></>}
     <h2>How we think</h2>
     <div className="grid">{VALUES.map(([t, d]) => <div key={t} className="card reveal"><h3>{t}</h3><p>{d}</p></div>)}</div>
     <h2>Technology stack</h2>
     <div className="chips">{STACK.map(x => <span key={x}>{x}</span>)}</div>
+    {PARTNERS.length > 0 && <><h2>Partners</h2><Partners /></>}
     <section className="card cta reveal"><h2>Let’s build something exceptional.</h2><Link className="btn" to="/contact">Work with us</Link></section>
   </main>;
 }

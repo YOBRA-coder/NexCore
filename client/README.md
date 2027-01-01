@@ -71,3 +71,17 @@ export default defineConfig([
   },
 ])
 ```
+
+rsync -av \
+  --exclude 'node_modules' \
+  --exclude '.git' \
+  --exclude 'data' \
+  --exclude '*.db' \
+  --exclude '*.db-wal' \
+  --exclude '*.db-shm' \
+  --exclude 'Dockerfile' \
+  --exclude 'docker-compose.yml' \
+  ./ yobby@192.168.8.122:/mnt/storage/projects/yobby-portal/
+
+sensors
+watch -n 2 sensors

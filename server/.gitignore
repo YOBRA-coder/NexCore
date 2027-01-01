@@ -1,4 +1,4 @@
-yobby.db
+data/
 uploads/
 node_modules/
 .env

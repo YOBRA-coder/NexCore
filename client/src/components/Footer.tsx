@@ -20,18 +20,10 @@ export function Footer() {
             <p style={{ fontFamily:"var(--fb)",fontSize:13.5,color:"var(--t3)",lineHeight:1.75,maxWidth:300 }}>
               We don't just build — we solve. Full-service digital studio: web, mobile, AI, trading, design, and cloud.
             </p>
-            <div style={{ display:"flex",gap:8,marginTop:"1.5rem" }}>
-              {["🐙","🐦","💼","📱"].map((icon,i) => (
-                <div key={i} style={{ width:36,height:36,borderRadius:10,background:"var(--s)",border:"1px solid var(--b)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:15,cursor:"pointer",transition:"all .2s" }}
-                  onMouseEnter={e => (e.currentTarget as HTMLElement).style.borderColor = "rgba(76,141,255,.3)"}
-                  onMouseLeave={e => (e.currentTarget as HTMLElement).style.borderColor = "var(--b)"}
-                >{icon}</div>
-              ))}
-            </div>
           </div>
           {[
-            { title:"Company", items:[["Home","/"],["About","/about"],["Articles","/articles"],["Careers","/careers"],["Contact","/contact"],["Request a Quote","/request-quote"]] },
-            { title:"Platform", items:[["Dashboard","/dashboard"],["Products","/products"],["Services","/services"]] },
+            { title:"Company", items:[["Home","/"],["About","/about"],["Articles","/articles"],["Careers","/careers"],["Contact","/contact"],["Request a Quote","/request-quote"],["Team","/team"],["Leave feedback","/feedback"]] },
+            { title:"Platform", items:[["Staff portal","/portal"],["Products","/products"],["Services","/services"]] },
             { title:"Services", items:[["Web Development","/services"],["Android Apps","/services"],["AI & ML","/services"],["Trading Bots","/services"],["Design","/services"]] }
           ].map(col => (
             <div key={col.title}>

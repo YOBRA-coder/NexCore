@@ -15,10 +15,14 @@ import { ArticleView } from './pages/ArticlesView';
 import ScrollToTop from './components/ScrollToTopButton';
 import ScrollToTops from './components/ScrollToTop';
 import { Team } from './pages/Team';
+import { FeedbackPage } from './pages/Feedback';
 import { ProductDetail } from './pages/ProductDetail';
-import { Portal } from './pages/Portal';
 import { ChatWidget } from './components/ChatWidget';
 import { SITE_URL, SITE_NAME } from './components/SEO';
+import { lazy, Suspense } from 'react';
+// The staff portal is large, so visitors to the public site do not download it.
+const LazyPortal = lazy(() => import('./portal/Portal').then(m => ({ default: m.Portal })));
+const Portal = () => <Suspense fallback={<div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>Loading portal…</div>}><LazyPortal /></Suspense>;
 
 // Site-wide structured data: tells Google what the brand is (Organization),
 // that the site is searchable (WebSite), and — most importantly for
@@ -95,6 +99,7 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/team" element={<Team />} />
+          <Route path="/feedback" element={<FeedbackPage />} />
           <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/portal" element={<Portal />} />
           <Route path="/" element={<Home />} />

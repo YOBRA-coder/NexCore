@@ -1,9 +1,10 @@
 import { Link } from "react-router-dom";
-import { PROJECTS, SERVICES, ARTICLES, STACK } from "../utils/data";
+import { PROJECTS, SERVICES, ARTICLES, STACK, PARTNERS } from "../utils/data";
 import { PromoBanner } from "../components/PromoBanner";
 import { SEO } from "../components/SEO";
 import "./site.css";
 import { useEffect, useState } from "react";
+import { Reviews, Partners } from "../components/Community";
 import { T } from "../utils/text";
 
 // Preview a style with ?hero=camo, ?hero=morph or ?hero=wipe. The saved choice is in Settings.
@@ -32,23 +33,7 @@ function Offer() {
 const Shot = ({ src, label }: { src?: string; label: string }) => <div className="shot"><span>{label.slice(0, 1)}</span>{src && <img src={src} alt="" loading="lazy" onError={e => e.currentTarget.remove()} />}</div>;
 const More = ({ to, title }: { to: string; title: string }) => <div className="head"><h2>{title}</h2><Link to={to}>View all →</Link></div>;
 
-function Feedback() {
-  const [note, setNote] = useState("");
-  async function send(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault(); const form = e.currentTarget;
-    const r = await fetch((import.meta.env.VITE_API_URL || "http://localhost:4000") + "/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(form))) }).catch(() => null);
-    if (r?.ok) { form.reset(); setNote("Thank you. It appears after we review it."); } else setNote("That did not send. Please try again later.");
-  }
-  return <details className="card" style={{ marginTop: 24 }}><summary>Worked with us? Leave feedback</summary>
-    <form onSubmit={send} className="form"><input name="name" placeholder="Your name" aria-label="Your name" required maxLength={60} />
-      <select name="stars" aria-label="Rating">{[5, 4, 3, 2, 1].map(n => <option key={n} value={n}>{"★".repeat(n)}</option>)}</select>
-      <textarea name="body" placeholder="Your feedback (shown publicly with your name)" aria-label="Your feedback" required maxLength={600} rows={4} />
-      <button>Send feedback</button><p role="status">{note}</p></form></details>;
-}
-
 export function Home() {
-  const [reviews, setReviews] = useState<any[]>([]);
-  useEffect(() => { fetch((import.meta.env.VITE_API_URL || "http://localhost:4000") + "/api/reviews").then(r => r.json()).then(setReviews).catch(() => {}); }, []);
   return <>
     <SEO title="Yobby Technologies | Web Apps & Fintech Development" description="Yobby Technologies builds premium web applications, M-Pesa integration, fintech platforms and digital solutions for businesses in Kenya and Africa." path="/" />
     {T.promo_show !== "no" && <PromoBanner />}
@@ -71,8 +56,8 @@ export function Home() {
       <div className="grid">{ARTICLES.slice(0, 3).map(a => <Link key={a.id} to={`/articles/${a.id}`} className="card reveal"><Shot src={a.image || a.images?.fallback} label={a.title} /><h3>{a.title}</h3><p>{a.excerpt}</p></Link>)}</div>
       <h2>Our stack</h2>
       <div className="marquee"><div className="chips">{[...STACK, ...STACK].map((x, i) => <span key={i} aria-hidden={i >= STACK.length}>{x}</span>)}</div></div>
-      {T.reviews_show !== "no" && reviews.length > 0 && <><h2>What clients say</h2><div className="grid">{reviews.map((r, k) => <figure key={k} className="card reveal"><p className="stars" aria-label={`${r.stars} out of 5`}>{"★".repeat(r.stars)}</p><p>“{r.body}”</p><h3>{r.name}</h3></figure>)}</div></>}
-      {T.reviews_show !== "no" && <Feedback />}
+      {PARTNERS.length > 0 && <><h2>Our partners</h2><Partners /></>}
+      {T.reviews_show !== "no" && <Reviews />}
       <section className="card cta reveal"><h2>Have a project in mind?</h2><Link className="btn" to="/contact">Start the conversation</Link></section>
     </main>
   </>;

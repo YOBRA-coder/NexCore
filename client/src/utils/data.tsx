@@ -408,6 +408,7 @@ const JOBS: Job[] = [
 const STACK = ["React · TypeScript", "Python · FastAPI", "Node.js · Express", "Kotlin · Flutter", "TensorFlow · PyTorch", "PostgreSQL · Redis", "AWS · GCP · Docker", "Figma · After Effects", "Claude API · OpenAI", "WebSocket · REST", "M-Pesa · Stripe", "Binance · Twelve Data"];
 
 const TEAM: any[] = [];
+export const PARTNERS: any[] = [];
 export const SKILLS: string[] = ["Coding", "React", "Node.js", "Python", "Mobile", "IoT", "Robotics", "Networking", "Telecoms", "IT support", "Graphics", "Video", "Marketing", "Social media", "Testing", "Writing", "Management"];
 
 export { TEAM, PROJECTS, SERVICES, ARTICLES, JOBS, STACK };
